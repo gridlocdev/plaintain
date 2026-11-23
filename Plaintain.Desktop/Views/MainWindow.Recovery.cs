@@ -36,16 +36,22 @@ public sealed partial class MainWindow
         _snapshotTimer.Start();
     }
 
-    /// <summary>Snapshot the buffer while it has unsaved changes; drop a stale snapshot once it hasn't.</summary>
+    /// <summary>
+    /// Snapshot each tab's buffer while it has unsaved changes, into that tab's own slot; drop a stale
+    /// snapshot once it hasn't.
+    /// </summary>
     private void RecoverySnapshotTick()
     {
-        if (EditorView.IsDirty)
+        foreach (var tab in _tabs)
         {
-            _recovery.Save(CurrentPath, EditorView.Text);
-        }
-        else
-        {
-            _recovery.Clear();
+            if (tab.View.IsDirty)
+            {
+                tab.Recovery.Save(tab.Path, tab.View.Text);
+            }
+            else
+            {
+                tab.Recovery.Clear();
+            }
         }
     }
 
@@ -68,35 +74,50 @@ public sealed partial class MainWindow
         }
 
         _recoveryChecked = true;
-        if (_recovery.TryLoad() is not { } snapshot)
+        var snapshots = _recovery.LoadAll();
+        if (snapshots.Count == 0)
         {
             return;
         }
 
+        static string Name(RecoverySnapshot s) => s.Path is null ? "an untitled document" : $"“{Path.GetFileName(s.Path)}”";
+        string what = snapshots.Count == 1 ? Name(snapshots[0]) : $"{snapshots.Count} documents";
         bool restore = await _overlay.ShowModalAsync(new ConfirmDialog(
             heading: "Unsaved changes were recovered",
-            message: $"Plaintain closed without saving {(snapshot.Path is null ? "an untitled document" : $"“{Path.GetFileName(snapshot.Path)}”")} " +
-                     $"on {snapshot.SavedAtUtc.ToLocalTime():g}. Restore what was in the buffer?",
+            message: $"Plaintain closed without saving {what} " +
+                     $"on {snapshots.Max(s => s.SavedAtUtc).ToLocalTime():g}. Restore what was in {(snapshots.Count == 1 ? "the buffer" : "them")}?",
             confirmLabel: "Restore",
             denyLabel: "Discard"));
 
+        // The slots are about to be reused by whichever tabs the restored documents land in, so the old
+        // files go either way; a restored buffer is snapshotted again straight away below.
+        _recovery.ClearAll();
         if (!restore)
         {
-            _recovery.Clear();
             return;
         }
 
-        // Re-adopt the original file first — its encoding and its place on disk — then lay the recovered
-        // text over the top as an unsaved edit. Without the first half, a recovered Latin-1 file would be
-        // saved back as UTF-8, which is the exact damage the read-only guard exists to prevent.
-        if (snapshot.Path is { } path && File.Exists(path))
+        foreach (var snapshot in snapshots)
         {
-            OpenPath(path);
+            // Re-adopt the original file first — its encoding and its place on disk — then lay the
+            // recovered text over the top as an unsaved edit. Without the first half, a recovered Latin-1
+            // file would be saved back as UTF-8, which is the exact damage the read-only guard exists to
+            // prevent.
+            if (snapshot.Path is { } path && File.Exists(path))
+            {
+                OpenPath(path);
+            }
+            else if (!_active.IsPristine)
+            {
+                SelectTab(CreateTab());
+            }
+
+            // markSaved: false — recovered text is unsaved work by definition, and a buffer that looked
+            // clean would let the next auto-save tick decide it had nothing to do.
+            _active.View.LoadText(snapshot.Text, markSaved: false);
         }
 
-        // markSaved: false — recovered text is unsaved work by definition, and a buffer that looked clean
-        // would let the next auto-save tick decide it had nothing to do.
-        EditorView.LoadText(snapshot.Text, markSaved: false);
+        RecoverySnapshotTick();
         UpdateChrome();
     }
 

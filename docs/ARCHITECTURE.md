@@ -122,12 +122,28 @@ What is still open: each count is still a full pass, and `DocumentStats.Compute`
 ## 4. The command catalog
 
 `PlainTextEditingCommands.Build(view)` returns shared `AppCommand`s closed over the view. The view
-caches the list, so a menu item, a key binding, and a host's palette all hold the *same* command object
-and therefore the same enabled/active state.
+caches the list, so a host's palette holds the *same* command object and therefore the same
+enabled/active state. Each tab has its own view and so its own catalog; the shell builds the menu and
+key bindings once from the first tab's titles and chords, and runs the command with that id from
+whichever tab is active.
 
 One command needs a host: **Go to Line** must ask for a number, and how you ask belongs to whoever owns
 the window. The command raises `GoToLineRequested`; the shell answers with its own prompt. The command
 is still the editor's — it acts on the document — and only the prompt is the shell's.
+
+### 4.1 Tabs
+
+The shell keeps a list of `DocumentTab`s and shows one. A tab owns everything that belongs to one
+document: its `PlainTextEditorView`, path, encoding, `AutoSave`, `OpenFileWatcher`, disk stamp and
+recovery slot. Those keep running while the tab is at the back, so the window's file methods take the
+tab they act on rather than reading "the current document": an auto-save or a watcher event for a back
+tab must not land on the one in front. The status bar and title bar always show the active tab.
+
+Recovery keeps one snapshot per tab: slot 0 is `recovery.json`, slot *n* is `recovery-n.json`
+(`RecoveryService.ForSlot`). A tab takes the lowest free slot; startup offers every snapshot back at once.
+
+View preferences (wrap, line numbers, invisibles, zoom) are app-wide, so a change in one tab is copied to
+the others.
 
 ## 5. Packaging
 

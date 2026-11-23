@@ -40,10 +40,11 @@ public sealed partial class MainWindow
     /// </summary>
     private async Task ConvertEncodingAsync()
     {
+        var tab = _active;
         var chooser = new ComboBox
         {
             ItemsSource = ConvertibleFormats.Select(f => f.DisplayName).ToList(),
-            SelectedIndex = Math.Max(0, ConvertibleFormats.ToList().FindIndex(f => f.DisplayName == _format.DisplayName)),
+            SelectedIndex = Math.Max(0, ConvertibleFormats.ToList().FindIndex(f => f.DisplayName == tab.Format.DisplayName)),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
 
@@ -55,7 +56,7 @@ public sealed partial class MainWindow
             {
                 new TextBlock
                 {
-                    Text = $"This file is currently read and written as {_format.DisplayName}. " +
+                    Text = $"This file is currently read and written as {tab.Format.DisplayName}. " +
                            "Converting rewrites its bytes in the encoding you pick — the characters on screen stay " +
                            "as they are.",
                     TextWrapping = TextWrapping.Wrap,
@@ -83,7 +84,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        AdoptFormat(ConvertibleFormats[chooser.SelectedIndex]);
+        AdoptFormat(tab, ConvertibleFormats[chooser.SelectedIndex]);
     }
 
     /// <summary>
@@ -91,15 +92,15 @@ public sealed partial class MainWindow
     /// has somewhere to go. Choosing an encoding by hand is a <em>declaration</em>, so it also settles the
     /// unconfirmed-guess state: the file is no longer being written through something nobody vouched for.
     /// </summary>
-    private void AdoptFormat(TextFileFormat format)
+    private void AdoptFormat(DocumentTab tab, TextFileFormat format)
     {
-        _format = format;
-        EncodingUnconfirmed = false;
-        EditorView.Editor.IsReadOnlyEncoding = false;
+        tab.Format = format;
+        tab.EncodingUnconfirmed = false;
+        tab.View.Editor.IsReadOnlyEncoding = false;
 
-        if (CurrentPath is { } path)
+        if (tab.Path is { } path)
         {
-            WriteToPath(path);
+            WriteToPath(tab, path);
         }
 
         UpdateChrome();
@@ -108,7 +109,7 @@ public sealed partial class MainWindow
     // ---- Test seams ------------------------------------------------------
 
     /// <summary>Test seam: convert to <paramref name="format"/> as the dialog's Convert button would.</summary>
-    internal void ConvertEncodingForTest(TextFileFormat format) => AdoptFormat(format);
+    internal void ConvertEncodingForTest(TextFileFormat format) => AdoptFormat(_active, format);
 
     /// <summary>Test seam: the encodings the conversion dialog offers.</summary>
     internal static IReadOnlyList<string> ConvertibleEncodingNamesForTest =>

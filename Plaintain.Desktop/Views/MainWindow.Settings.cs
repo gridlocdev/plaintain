@@ -4,6 +4,7 @@ using Plaintain.Components.Controls;
 using Plaintain.Components.Overlays;
 using Plaintain.Components.Shell;
 using Plaintain.Components.Theming;
+using Plaintain.Control.Views;
 using Plaintain.Desktop.Services;
 
 namespace Plaintain.Desktop.Views;
@@ -101,14 +102,13 @@ public sealed partial class MainWindow
         ApplyTheme(s);
 
         // WordWrap, ShowLineNumbers and ShowInvisibles persist themselves through the editor's PropertyChanged hook
-        // (see the constructor); assigning them here is what makes the change visible.
-        EditorView.Editor.WordWrap = s.WordWrap;
-        EditorView.Editor.ShowLineNumbers = s.ShowLineNumbers;
-        EditorView.Editor.ShowInvisibles = s.ShowInvisibles;
-        EditorView.Editor.HighlightCurrentLine = s.HighlightCurrentLine;
-        EditorView.Editor.HighlightSelectionOccurrences = s.HighlightSelectionOccurrences;
-        EditorView.Editor.FontSize = s.FontSize;
-        _autoSave.IntervalSeconds = s.AutoSaveSeconds; // takes effect on the document already open
+        // (see CreateTab); assigning them here is what makes the change visible, in every tab.
+        foreach (var tab in _tabs)
+        {
+            ApplyViewSettings(tab.View, s);
+            tab.AutoSave.IntervalSeconds = s.AutoSaveSeconds; // takes effect on the documents already open
+        }
+
         SetupRecoverySnapshots(); // pick up the new interval (or stop, when it is 0)
     }
 
@@ -122,8 +122,10 @@ public sealed partial class MainWindow
     {
         var dark = Themes.Resolve(s.DarkColorTheme, dark: true);
         var light = Themes.Resolve(s.LightColorTheme, dark: false);
-        EditorView.Editor.DarkColors = dark.Colors;
-        EditorView.Editor.LightColors = light.Colors;
+        foreach (var tab in _tabs)
+        {
+            ApplyColors(tab.View, s);
+        }
 
         // The chrome (dialogs, buttons, focus rings) takes each theme's accent. Set before the variant, so
         // the retint the variant change triggers already has the new accent.
@@ -133,7 +135,17 @@ public sealed partial class MainWindow
             s.Theme.Apply(app);
         }
 
-        EditorView.Editor.InvalidateVisual();
+        foreach (var tab in _tabs)
+        {
+            tab.View.Editor.InvalidateVisual();
+        }
+    }
+
+    /// <summary>The chosen colour themes onto one editor, repainted: it draws itself, so no style reaches it.</summary>
+    private void ApplyColors(PlainTextEditorView view, AppSettings s)
+    {
+        view.Editor.DarkColors = Themes.Resolve(s.DarkColorTheme, dark: true).Colors;
+        view.Editor.LightColors = Themes.Resolve(s.LightColorTheme, dark: false).Colors;
     }
 
     /// <summary>The colour themes Preferences offers (built-ins plus theme files).</summary>

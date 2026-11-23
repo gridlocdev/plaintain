@@ -4,6 +4,10 @@ Plaintain opens any file it can decode, shows it in a monospace font with a line
 
 ![Plaintain with a log open and the find strip searching for ERROR.](images/plaintain.webp)
 
+## Tabs
+
+Each document opens in its own tab. **⌘T** (or **⌘N**) opens an untitled tab, and **⌘W** closes the one in front, asking first if it has unsaved changes. The tab strip appears once there are two tabs. Opening a file puts it in a new tab, unless the tab in front is an empty untitled one; a file that is already open just comes to the front. Wrap, line numbers, invisibles and zoom are the same in every tab. Closing the window asks about each tab with unsaved changes in turn.
+
 ## Encodings
 
 Plaintain works out a file's encoding when it opens it and shows it in the status bar. A byte-order mark is believed. Without one, the file is checked as UTF-8, not assumed to be.
@@ -18,7 +22,7 @@ LF and CRLF are kept exactly, and new lines use the ending the file already uses
 
 Saves are atomic: Plaintain writes a temporary file next to the original, then renames it into place. Auto-save is on by default for files that have a name and a known encoding.
 
-Every 30 seconds, an edited document is also copied to a recovery snapshot. If Plaintain quits without saving, it offers the text back the next time it starts. You can change both intervals in **Preferences**.
+Every 30 seconds, each edited document is also copied to a recovery snapshot, one per tab. If Plaintain quits without saving, it offers the text back the next time it starts, each document in its own tab. You can change both intervals in **Preferences**.
 
 ## Files that change on disk
 

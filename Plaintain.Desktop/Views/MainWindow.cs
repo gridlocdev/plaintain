@@ -10,7 +10,6 @@ using Plaintain.Components.Overlays;
 using Plaintain.Components.Shell;
 using Plaintain.Components.Theming;
 using Plaintain.Control.Commands;
-using Plaintain.Control.Controls;
 using Plaintain.Control.Views;
 using Plaintain.Desktop.Services;
 using Plaintain.Text.Document;
@@ -18,10 +17,11 @@ using Plaintain.Text.Document;
 namespace Plaintain.Desktop.Views;
 
 /// <summary>
-/// The standalone shell's single window: one window, one document, one process. A thin host around the
-/// embeddable <see cref="PlainTextEditorView"/> — it owns the menu, the file dialogs, recent files, the
-/// dirty-state guard, the status bar, and settings. Every command that acts on the document comes from
-/// the control's catalog, so the window adds no editing behaviour of its own.
+/// The standalone shell's single window: one window, one process, a document per tab. A thin host around
+/// the embeddable <see cref="PlainTextEditorView"/> — it owns the menu, the tab strip, the file dialogs,
+/// recent files, the dirty-state guard, the status bar, and settings. Every command that acts on a document
+/// comes from the control's catalog and runs against the tab in front, so the window adds no editing
+/// behaviour of its own.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -40,21 +40,16 @@ public sealed partial class MainWindow : Window
     // the window ended up with.
     private NativeMenuItem? _nativeRecentMenu;
     private readonly OverlayHost _overlay = new() { Background = new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)) };
-    private readonly Dictionary<string, AppCommand> _commands;
+
+    // The catalog's shape (titles and chords) for building the menu and key bindings. Every tab's editor
+    // has the same catalog; what runs is always the active tab's (RunCommand).
+    private readonly IReadOnlyDictionary<string, AppCommand> _commands;
+
     // The unified title bar: the document's name, centred, in the app's own chrome.
     private readonly DocumentTitleBar _titleBar = new();
 
-    /// <summary>The file being edited, or null for an untitled buffer.</summary>
-    private string? CurrentPath { get; set; }
-    private TextFileFormat _format = TextFileFormat.Utf8NoBom;
-
-    // Document auto-save: write the open file back once the typing stops (AutoSaveTick decides whether it
-    // can be written at all).
-    private readonly AutoSave _autoSave;
-
-    // External-change detection: the open file, watched, so an edit made elsewhere is noticed rather than
-    // silently overwritten by the next save (MainWindow.External.cs).
-    private readonly OpenFileWatcher _watcher;
+    // Where the active tab's editor sits; switching tabs swaps its child.
+    private readonly Border _editorHost = new();
 
     public MainWindow()
         : this(new SettingsService(), new RecoveryService("Plaintain"))
@@ -75,63 +70,16 @@ public sealed partial class MainWindow : Window
     {
         _settings = settings;
         _recovery = recovery;
-        _watcher = new OpenFileWatcher(HandleExternalChange);
         Title = "Untitled";
         Width = 900;
         Height = 640;
 
-        EditorView = new PlainTextEditorView();
         Themes = new ThemeLibrary(Path.Combine(_settings.Folder, "themes"));
+        _active = CreateTab();
+        _commands = _active.Commands;
+        _editorHost.Child = _active.View;
         ApplyTheme(_settings.Settings); // the saved appearance and colour themes, before the first paint
-        EditorView.Editor.WordWrap = _settings.Settings.WordWrap;
-        EditorView.Editor.ShowLineNumbers = _settings.Settings.ShowLineNumbers;
-        EditorView.Editor.ShowInvisibles = _settings.Settings.ShowInvisibles;
-        EditorView.Editor.HighlightCurrentLine = _settings.Settings.HighlightCurrentLine;
-        EditorView.Editor.HighlightSelectionOccurrences = _settings.Settings.HighlightSelectionOccurrences;
-        EditorView.Editor.FontSize = _settings.Settings.FontSize;
-        EditorView.Zoom = _settings.Settings.Zoom;
-        // Every keystroke and every caret move comes through here, so it takes the debounced path — the
-        // counts scan the whole document (UpdateDocumentStatus).
-        EditorView.SelectionChanged += (_, _) => UpdateChromeWhileEditing();
 
-        // Push the auto-save countdown back on every edit, so a save lands in the pause after a burst of
-        // typing rather than in the middle of one. The buffer's own TextChanged, not the selection's:
-        // moving the caret is not an edit, and an edit that leaves the caret alone still is one.
-        _autoSave = new AutoSave(() =>
-        {
-            AutoSaveTick();
-            return Task.CompletedTask;
-        })
-        {
-            IntervalSeconds = _settings.Settings.AutoSaveSeconds,
-        };
-        EditorView.Editor.Buffer.TextChanged += (_, _) => _autoSave.Notify();
-
-        // Zoom is remembered for the same reason wrap is: someone who needs bigger text needs it every
-        // session, not once.
-        EditorView.ZoomChanged += (_, _) =>
-        {
-            _settings.Settings.Zoom = EditorView.Zoom;
-            _settings.Save();
-            UpdateChrome();
-        };
-
-        // Wrap and the gutter are remembered, because they are settings people hold an opinion about
-        // once: whoever wants wrap wants it for every file, and whoever doesn't never wants it again.
-        EditorView.Editor.PropertyChanged += (_, change) =>
-        {
-            if (change.Property == PlainTextEditor.WordWrapProperty
-                || change.Property == PlainTextEditor.ShowLineNumbersProperty
-                || change.Property == PlainTextEditor.ShowInvisiblesProperty)
-            {
-                _settings.Settings.WordWrap = EditorView.Editor.WordWrap;
-                _settings.Settings.ShowLineNumbers = EditorView.Editor.ShowLineNumbers;
-                _settings.Settings.ShowInvisibles = EditorView.Editor.ShowInvisibles;
-                _settings.Save();
-            }
-        };
-
-        _commands = EditorView.EditingCommands.ToDictionary(c => c.Id, StringComparer.Ordinal);
         PlainTextEditingCommands.GoToLineRequested += OnGoToLineRequested;
         PlainTextEditingCommands.NormalizeLineEndingsRequested += OnNormalizeLineEndingsRequested;
 
@@ -145,10 +93,13 @@ public sealed partial class MainWindow : Window
 
         InstallMenu(root);
 
+        DockPanel.SetDock(_tabStrip, Dock.Top);
+        root.Children.Add(_tabStrip);
+
         var status = BuildStatusBar();
         DockPanel.SetDock(status, Dock.Bottom);
         root.Children.Add(status);
-        root.Children.Add(EditorView);
+        root.Children.Add(_editorHost);
 
         Content = new Panel { Children = { root, _overlay } };
         BindShortcuts();
@@ -158,8 +109,8 @@ public sealed partial class MainWindow : Window
         Closing += OnWindowClosing;
     }
 
-    /// <summary>The embedded editor — the whole product; this window is chrome around it.</summary>
-    public PlainTextEditorView EditorView { get; }
+    /// <summary>The active tab's editor — the whole product; this window is chrome around it.</summary>
+    public PlainTextEditorView EditorView => _active.View;
 
     protected override void OnOpened(EventArgs e)
     {
@@ -197,11 +148,14 @@ public sealed partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
-        _autoSave.Dispose();
-        _watcher.Dispose();
+        foreach (var tab in _tabs)
+        {
+            tab.Dispose();
+        }
+
         _snapshotTimer?.Stop();
         _statsTimer?.Stop();
-        _recovery.Clear(); // a clean exit means there is nothing to recover next launch
+        _recovery.ClearAll(); // a clean exit means there is nothing to recover next launch
         PlainTextEditingCommands.GoToLineRequested -= OnGoToLineRequested;
         PlainTextEditingCommands.NormalizeLineEndingsRequested -= OnNormalizeLineEndingsRequested;
     }
@@ -233,7 +187,7 @@ public sealed partial class MainWindow : Window
             return new MenuItem
             {
                 Header = header,
-                Command = new RelayCommand(() => command.Execute()),
+                Command = new RelayCommand(() => RunCommand(commandId)),
                 InputGesture = command.Gesture,
             };
         }
@@ -246,9 +200,12 @@ public sealed partial class MainWindow : Window
         };
 
         var file = new MenuItem { Header = "_File" };
-        file.Items.Add(Action("_New", () => _ = NewDocumentAsync(), Shortcut.Cmd(Key.N).ToGesture()));
+        file.Items.Add(Action("_New", NewDocument, Shortcut.Cmd(Key.N).ToGesture()));
+        file.Items.Add(Action("New _Tab", NewDocument, NewTabGesture));
         file.Items.Add(Action("_Open…", () => _ = OpenAsync(), Shortcut.Cmd(Key.O).ToGesture()));
         file.Items.Add(_recentMenu);
+        file.Items.Add(new Separator());
+        file.Items.Add(Action("_Close Tab", () => _ = CloseTabAsync(_active), CloseTabGesture));
         file.Items.Add(new Separator());
         file.Items.Add(Action("_Save", () => _ = SaveAsync(), Shortcut.Cmd(Key.S).ToGesture()));
         file.Items.Add(Action("Save _As…", () => _ = SaveAsAsync(), Shortcut.Cmd(Key.S, KeyModifiers.Shift).ToGesture()));
@@ -285,6 +242,9 @@ public sealed partial class MainWindow : Window
         view.Items.Add(Item("Zoom _In", ZoomCommands.ZoomInId));
         view.Items.Add(Item("Zoom _Out", ZoomCommands.ZoomOutId));
         view.Items.Add(Item("_Actual Size", ZoomCommands.ActualSizeId));
+        view.Items.Add(new Separator());
+        view.Items.Add(Action("Show _Next Tab", () => SelectAdjacentTab(+1), NextTabGesture));
+        view.Items.Add(Action("Show _Previous Tab", () => SelectAdjacentTab(-1), PreviousTabGesture));
 
         // Off macOS there is no application menu to hold About, so Help carries it — the place someone
         // looks for it on Windows and Linux.
@@ -305,7 +265,7 @@ public sealed partial class MainWindow : Window
         NativeMenuItem Item(string header, string commandId)
         {
             var command = _commands[commandId];
-            var item = new NativeMenuItem(header) { Command = new RelayCommand(() => command.Execute()) };
+            var item = new NativeMenuItem(header) { Command = new RelayCommand(() => RunCommand(commandId)) };
 
             // No key-equivalent for the standard editing chords: macOS routes a menu key-equivalent before
             // the focused view sees the key, so ⌘C/⌘A/⌘Z on the menu would be taken away from whatever text
@@ -324,10 +284,13 @@ public sealed partial class MainWindow : Window
         static NativeMenuItem Submenu(string header) => new(header) { Menu = [] };
 
         var file = Submenu("File");
-        file.Menu!.Items.Add(Action("New", () => _ = NewDocumentAsync(), Shortcut.Cmd(Key.N).ToGesture(mac: true)));
+        file.Menu!.Items.Add(Action("New", NewDocument, Shortcut.Cmd(Key.N).ToGesture(mac: true)));
+        file.Menu.Items.Add(Action("New Tab", NewDocument, Shortcut.Cmd(Key.T).ToGesture(mac: true)));
         file.Menu.Items.Add(Action("Open…", () => _ = OpenAsync(), Shortcut.Cmd(Key.O).ToGesture(mac: true)));
         _nativeRecentMenu = Submenu("Open Recent");
         file.Menu.Items.Add(_nativeRecentMenu);
+        file.Menu.Items.Add(new NativeMenuItemSeparator());
+        file.Menu.Items.Add(Action("Close Tab", () => _ = CloseTabAsync(_active), Shortcut.Cmd(Key.W).ToGesture(mac: true)));
         file.Menu.Items.Add(new NativeMenuItemSeparator());
         file.Menu.Items.Add(Action("Save", () => _ = SaveAsync(), Shortcut.Cmd(Key.S).ToGesture(mac: true)));
         file.Menu.Items.Add(Action("Save As…", () => _ = SaveAsAsync(), Shortcut.Cmd(Key.S, KeyModifiers.Shift).ToGesture(mac: true)));
@@ -349,6 +312,10 @@ public sealed partial class MainWindow : Window
             view.Menu!.Items.Add(id is null ? new NativeMenuItemSeparator() : Item(_commands[id].Title, id));
         }
 
+        view.Menu!.Items.Add(new NativeMenuItemSeparator());
+        view.Menu.Items.Add(Action("Show Next Tab", () => SelectAdjacentTab(+1), Shortcut.Cmd(Key.OemCloseBrackets, KeyModifiers.Shift).ToGesture(mac: true)));
+        view.Menu.Items.Add(Action("Show Previous Tab", () => SelectAdjacentTab(-1), Shortcut.Cmd(Key.OemOpenBrackets, KeyModifiers.Shift).ToGesture(mac: true)));
+
         // Help carries About here too, even though the application menu has one: that is where macOS apps
         // put it, and the two items are the same screen.
         var help = Submenu("Help");
@@ -368,7 +335,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void BindShortcuts()
     {
-        foreach (var command in EditorView.EditingCommands)
+        foreach (var command in _commands.Values)
         {
             // AllShortcuts, so a command's unadvertised aliases bind too — Zoom In shows ⌘= and also
             // answers to the ⇧= that actually carries the "+" glyph, and to the keypad's own key.
@@ -382,16 +349,17 @@ public sealed partial class MainWindow : Window
                     continue;
                 }
 
-                var captured = command;
+                string id = command.Id;
                 KeyBindings.Add(new KeyBinding
                 {
                     Gesture = shortcut.ToGesture(),
-                    Command = new RelayCommand(() => captured.Execute()),
+                    Command = new RelayCommand(() => RunCommand(id)),
                 });
             }
         }
 
-        KeyBindings.Add(new KeyBinding { Gesture = Shortcut.Cmd(Key.N).ToGesture(), Command = new RelayCommand(() => _ = NewDocumentAsync()) });
+        KeyBindings.Add(new KeyBinding { Gesture = Shortcut.Cmd(Key.N).ToGesture(), Command = new RelayCommand(NewDocument) });
+        BindTabShortcuts();
         KeyBindings.Add(new KeyBinding { Gesture = Shortcut.Cmd(Key.O).ToGesture(), Command = new RelayCommand(() => _ = OpenAsync()) });
         KeyBindings.Add(new KeyBinding { Gesture = Shortcut.Cmd(Key.S).ToGesture(), Command = new RelayCommand(() => _ = SaveAsync()) });
         KeyBindings.Add(new KeyBinding { Gesture = Shortcut.Cmd(Key.S, KeyModifiers.Shift).ToGesture(), Command = new RelayCommand(() => _ = SaveAsAsync()) });
@@ -462,10 +430,11 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void UpdateCheapChrome()
     {
-        string name = CurrentPath is null ? "Untitled" : Path.GetFileName(CurrentPath);
+        string name = _active.DisplayName;
         Title = $"{(EditorView.IsDirty ? "● " : string.Empty)}{name}";
         _titleBar.DocumentName = name;
         _titleBar.IsDirty = EditorView.IsDirty;
+        RefreshTabStrip();
 
         var caret = EditorView.CaretPosition;
         _statusPosition.Text = $"Ln {caret.DisplayLine}, Col {caret.DisplayColumn}";
@@ -532,9 +501,10 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private async Task UpdateDocumentStatusInBackground()
     {
-        if (await EditorView.StatsInBackgroundAsync() is { } stats)
+        var tab = _active;
+        if (await tab.View.StatsInBackgroundAsync() is { } stats && tab == _active)
         {
-            ShowDocumentStatus(stats);
+            ShowDocumentStatus(stats); // dropped if another tab came to the front while counting
         }
     }
 
@@ -550,11 +520,11 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>The encoding part of the status bar; <paramref name="newlineLabel"/> is null until counted.</summary>
-    private string EncodingStatus(string? newlineLabel) => DiskChangedUnderEdits
+    private string EncodingStatus(string? newlineLabel) => _active.DiskChangedUnderEdits
         ? "changed on disk — Save will ask"
-        : EncodingUnconfirmed
-            ? $"{_format.DisplayName} (unconfirmed — read-only)"
-            : newlineLabel is null ? _format.DisplayName : $"{_format.DisplayName} · {newlineLabel}";
+        : _active.EncodingUnconfirmed
+            ? $"{_active.Format.DisplayName} (unconfirmed — read-only)"
+            : newlineLabel is null ? _active.Format.DisplayName : $"{_active.Format.DisplayName} · {newlineLabel}";
 
     private DispatcherTimer? _statsTimer;
 

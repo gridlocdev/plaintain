@@ -42,6 +42,73 @@ public sealed class RecoveryService
         _path = Path.Combine(dir, "recovery.json");
     }
 
+    private RecoveryService(FileInfo file) => _path = file.FullName;
+
+    private string Folder => Path.GetDirectoryName(_path)!;
+
+    /// <summary>
+    /// The snapshot for one of several open documents. Slot 0 is this service itself
+    /// (<c>recovery.json</c>); slot <i>n</i> is <c>recovery-n.json</c> beside it, so a shell with tabs keeps
+    /// one snapshot per tab and a single-document shell never sees the difference.
+    /// </summary>
+    public RecoveryService ForSlot(int slot) =>
+        slot == 0 ? this : new RecoveryService(new FileInfo(Path.Combine(Folder, $"recovery-{slot}.json")));
+
+    /// <summary>
+    /// Every snapshot in this service's slots, slot 0 first. Unreadable ones are skipped, as
+    /// <see cref="TryLoad"/> skips them.
+    /// </summary>
+    public IReadOnlyList<RecoverySnapshot> LoadAll()
+    {
+        var found = new List<RecoverySnapshot>();
+        foreach (int slot in Slots())
+        {
+            if (ForSlot(slot).TryLoad() is { } snapshot)
+            {
+                found.Add(snapshot);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Discard the snapshot in every slot.</summary>
+    public void ClearAll()
+    {
+        foreach (int slot in Slots())
+        {
+            ForSlot(slot).Clear();
+        }
+    }
+
+    /// <summary>Slot 0, then every <c>recovery-n.json</c> present, in slot order.</summary>
+    private List<int> Slots()
+    {
+        var slots = new List<int> { 0 };
+        try
+        {
+            if (Directory.Exists(Folder))
+            {
+                foreach (string file in Directory.EnumerateFiles(Folder, "recovery-*.json"))
+                {
+                    string name = Path.GetFileNameWithoutExtension(file);
+                    if (int.TryParse(name.AsSpan("recovery-".Length), System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture, out int slot) && slot > 0)
+                    {
+                        slots.Add(slot);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort, like the rest: an unreadable folder has no extra slots.
+        }
+
+        slots.Sort();
+        return slots;
+    }
+
     /// <summary>Write a snapshot of the current (unsaved) buffer.</summary>
     public void Save(string? documentPath, string text)
     {

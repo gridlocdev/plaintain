@@ -69,21 +69,21 @@ public class OpenFromDesktopTests : IDisposable
         Assert.Equal("line one\nline two\n", window.EditorView.Text);
     }
 
-    /// <summary>It arrives over a live document, so the unsaved-changes guard applies — unlike argv.</summary>
+    /// <summary>It arrives over a live document, so it opens beside it in a new tab rather than over it.</summary>
     [AvaloniaFact]
-    public void Unsaved_work_is_not_replaced_without_asking()
+    public void Unsaved_work_is_kept_in_its_own_tab()
     {
         var path = WriteFile("server.log", "line one\n");
         var window = Open();
         SetText(window, "half a thought");
 
-        var opening = window.OpenFromDesktopForTest(path);
-        Dispatcher.UIThread.RunJobs();
+        window.OpenFromDesktopForTest(path).GetAwaiter().GetResult();
 
-        Assert.Equal("half a thought", window.EditorView.Text); // still waiting on the prompt
-        window.DismissDialogForTest();                          // dismissed = "Cancel", i.e. keep the edits
-        opening.GetAwaiter().GetResult();
+        Assert.Equal(2, window.TabCountForTest);
+        Assert.Equal(path, window.CurrentPathForTest);
+        Assert.Equal("line one\n", window.EditorView.Text);
 
+        window.SelectTabForTest(0);
         Assert.Equal("half a thought", window.EditorView.Text);
         Assert.Null(window.CurrentPathForTest);
     }

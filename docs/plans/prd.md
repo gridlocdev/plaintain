@@ -36,7 +36,9 @@ and writes it back byte for byte.
 ## 4. Files
 
 - **Open** via the CLI (`plaintain <file>`), Finder association / "Open With", or the in-app dialog.
-  Opening while dirty prompts.
+  One window holds a document per **tab** (⌘T new, ⌘W close, ⇧⌘] / ⇧⌘[ to step). A file opens in a new
+  tab unless the tab in front is an empty untitled buffer, so opening never replaces a document; a file
+  already open comes to the front. Closing a dirty tab, or the window, prompts.
 - **Encoding decision tree** (implemented in `shared/Plaintain.Text`'s `TextFileCodec`):
   BOM present → believe it. No BOM → **validate** as UTF-8 with a throwing decoder, not assume it.
   Invalid UTF-8 → read through **Latin-1**, which is *total* (every byte maps and maps back), open
