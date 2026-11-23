@@ -51,6 +51,10 @@ Each install has an inverse that undoes exactly what it did. To put the CLI some
 
 The CLI publishes as one self-extracting file. The desktop app publishes with Native AOT, so reflection-based code can fail there even when the tests pass. Serialise JSON through a source-generated `JsonSerializerContext` such as `SettingsJsonContext`. `build/publish-desktop.sh` does the AOT publish, and with Homebrew's source-built .NET SDK it swaps in Microsoft's NativeAOT runtime pack so the app doesn't link Homebrew's OpenSSL and Brotli. `build/package-mac.sh` wraps the result in `Plaintain.app`.
 
+### App icon
+
+The icon is a plantain whose ridges are lines of text. Its source is `assets/icon.svg`, written by `assets/icon-svg.py` (edit the script, not the SVG): a 1024-unit canvas on Apple's icon grid, with the tile at (100,100), 824 units square. `just icons` (`build/make-icons.sh`, needs Inkscape and macOS `iconutil`) renders it into `Plaintain.Desktop/Assets/`: `icon.icns` for the macOS bundle, `icon.ico` for the Windows `.exe`, and `icon.png` for the window icon. The generated files are committed, so builds don't need Inkscape.
+
 ## Releasing
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`. It runs the tests on macOS, Linux and Windows, packages each platform on its own runner with `build/package-release.sh` (Native AOT only targets the OS it builds on), and publishes a GitHub release with the archives. Before you tag, set `CFBundleShortVersionString` in `Plaintain.Desktop/Info.plist` to the new version: the packaging stops if the two disagree.

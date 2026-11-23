@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Plaintain.Components.Controls.Icons;
 using Plaintain.Components.Theming;
 
 namespace Plaintain.Components.Overlays;
@@ -12,9 +11,8 @@ namespace Plaintain.Components.Overlays;
 /// The About screen an app shows from its macOS application menu: the app's name, an
 /// optional line about where the name comes from, a sentence on what it is, the version, and the licence.
 /// <para>
-/// Shared because five apps want the same card with four strings changed, and because the version is the
-/// part that is easy to get wrong once per app — it comes from the <em>entry</em> assembly, so it is the
-/// running app's version rather than whichever library the dialog happens to be compiled into.
+/// The version comes from the <em>entry</em> assembly, so it is the running app's version rather than this
+/// library's.
 /// </para>
 /// </summary>
 public sealed class AboutDialog : ModalDialog<bool>
@@ -22,7 +20,8 @@ public sealed class AboutDialog : ModalDialog<bool>
     /// <param name="appName">The product name, as it is written everywhere else.</param>
     /// <param name="description">One sentence on what the app is.</param>
     /// <param name="subtitle">Optional: where the name comes from, how it is said. Null omits the line.</param>
-    public AboutDialog(string appName, string description, string? subtitle = null)
+    /// <param name="icon">The app icon, shown at 96 px above the name.</param>
+    public AboutDialog(string appName, string description, IImage icon, string? subtitle = null)
     {
         Title = $"About {appName}";
 
@@ -33,7 +32,7 @@ public sealed class AboutDialog : ModalDialog<bool>
             HorizontalAlignment = HorizontalAlignment.Center,
             Children =
             {
-                new LucideIcon { IconKey = "info", Size = 40, HorizontalAlignment = HorizontalAlignment.Center },
+                new Image { Source = icon, Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Center },
                 new TextBlock
                 {
                     Text = appName,

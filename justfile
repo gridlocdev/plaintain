@@ -80,6 +80,10 @@ run *ARGS:
 cli *ARGS:
     {{ DOTNET }} run --project {{ CLI }} -- {{ ARGS }}
 
+# Regenerate the app icons (icns, ico, png) from assets/icon.svg; needs Inkscape
+icons:
+    build/make-icons.sh
+
 bench *ARGS:
     {{ DOTNET }} run -c Release --project {{ BENCH }} -- {{ ARGS }}
 

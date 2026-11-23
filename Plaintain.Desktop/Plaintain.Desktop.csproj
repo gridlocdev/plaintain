@@ -13,6 +13,8 @@
          so code that would break under AOT (reflection-based JSON, for one) fails the build here
          rather than the published app at runtime. -->
     <PublishAot>true</PublishAot>
+    <!-- The Windows .exe's icon. Generated from assets/icon.svg by build/make-icons.sh. -->
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,6 +29,11 @@
     <ProjectReference Include="..\shared\Plaintain.Components\Plaintain.Components.csproj" />
     <ProjectReference Include="..\shared\Plaintain.Components.Core\Plaintain.Components.Core.csproj" />
     <ProjectReference Include="..\shared\Plaintain.Text\Plaintain.Text.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The window icon (Windows title bar and taskbar, Linux). macOS uses the bundle's .icns instead. -->
+    <AvaloniaResource Include="Assets\icon.png" />
   </ItemGroup>
 
   <ItemGroup>

@@ -61,12 +61,9 @@ rsync -a --exclude '*.dSYM' --exclude '*.pdb' --exclude '*.xml' "$PUBLISH_DIR/" 
 
 cp "$PLIST" "$APP/Contents/Info.plist"
 
-# Optional app icon: drop an .icns at build/<App>.icns to brand the bundle.
-if [ -f "$ROOT/build/$APP_NAME.icns" ]; then
-    cp "$ROOT/build/$APP_NAME.icns" "$APP/Contents/Resources/$APP_NAME.icns"
-else
-    echo "    (no build/$APP_NAME.icns — bundle will use the generic app icon)"
-fi
+# The app icon, generated from assets/icon.svg by build/make-icons.sh. Info.plist's CFBundleIconFile
+# names it Plaintain.
+cp "$ROOT/$PROJECT_DIR/Assets/icon.icns" "$APP/Contents/Resources/$APP_NAME.icns"
 
 chmod +x "$EXE"
 

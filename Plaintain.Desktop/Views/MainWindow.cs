@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Plaintain.Components.Commands;
 using Plaintain.Components.Core.Documents;
@@ -51,6 +53,9 @@ public sealed partial class MainWindow : Window
     // Where the active tab's editor sits; switching tabs swaps its child.
     private readonly Border _editorHost = new();
 
+    /// <summary>The app icon (generated from assets/icon.svg), for the window and the About screen.</summary>
+    private static readonly Uri AppIconUri = new("avares://Plaintain/Assets/icon.png");
+
     public MainWindow()
         : this(new SettingsService(), new RecoveryService("Plaintain"))
     {
@@ -71,6 +76,7 @@ public sealed partial class MainWindow : Window
         _settings = settings;
         _recovery = recovery;
         Title = "Untitled";
+        Icon = new WindowIcon(AssetLoader.Open(AppIconUri));
         Width = 900;
         Height = 640;
 
@@ -381,6 +387,7 @@ public sealed partial class MainWindow : Window
                 "Plaintain",
                 "A Notepad-class plaintext editor: the tool for a file that is just text, which opens anything "
                 + "decodable and never pretends to understand its format.",
+                new Bitmap(AssetLoader.Open(AppIconUri)),
                 subtitle: "from plain + plantain"));
         }
     }
