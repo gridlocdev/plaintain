@@ -21,7 +21,9 @@ public sealed partial class MainWindow
     /// comes to the front; otherwise it lands in the tab in front when that is an untouched untitled
     /// buffer, and in a new tab when it isn't — so opening never replaces anyone's document.
     /// </summary>
-    public void OpenPath(string path)
+    public void OpenPath(string path) => OpenPath(path, pushRecent: true);
+
+    private void OpenPath(string path, bool pushRecent)
     {
         string full = Path.GetFullPath(path);
         if (_tabs.FirstOrDefault(t => t.Path is { } open && string.Equals(Path.GetFullPath(open), full, StringComparison.Ordinal)) is { } existing)
@@ -32,7 +34,7 @@ public sealed partial class MainWindow
 
         bool fresh = !_active.IsPristine;
         var tab = fresh ? CreateTab() : _active;
-        if (LoadFile(tab, path, reloading: false))
+        if (LoadFile(tab, path, reloading: false, pushRecent))
         {
             SelectTab(tab);
         }
@@ -71,7 +73,7 @@ public sealed partial class MainWindow
     /// as an undoable step rather than as a fresh document, so ⌘Z gives back what was in the editor if it
     /// turns out not to be what they wanted.
     /// </summary>
-    private bool LoadFile(DocumentTab tab, string path, bool reloading)
+    private bool LoadFile(DocumentTab tab, string path, bool reloading, bool pushRecent = true)
     {
         try
         {
@@ -91,9 +93,13 @@ public sealed partial class MainWindow
             tab.Path = path;
             TrackOnDisk(tab, path); // this read is the new baseline, and this file is the one to watch
             tab.AutoSave.Cancel(); // any countdown was aimed at the document this one just replaced
-            _settings.Settings.PushRecent(path);
-            _settings.Save();
-            RefreshRecentMenu();
+            if (pushRecent && !reloading)
+            {
+                _settings.Settings.PushRecent(path);
+                _settings.Save();
+                RefreshRecentMenu();
+            }
+
             UpdateChrome();
 
             if (read.IsReadOnly)
@@ -177,6 +183,7 @@ public sealed partial class MainWindow
 
         tab.Path = path;
         TrackOnDisk(tab, path); // the document lives somewhere else now — watch there, not where it came from
+        RememberOpenTabs();
         _settings.Settings.PushRecent(path);
         _settings.Save();
         RefreshRecentMenu();

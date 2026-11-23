@@ -8,6 +8,10 @@ Plaintain opens any file it can decode, shows it in a monospace font with a line
 
 Each document opens in its own tab. **⌘T** (or **⌘N**) opens an untitled tab, and **⌘W** closes the one in front, asking first if it has unsaved changes. The tab strip appears once there are two tabs. Opening a file puts it in a new tab, unless the tab in front is an empty untitled one; a file that is already open just comes to the front. Wrap, line numbers, invisibles and zoom are the same in every tab. Closing the window asks about each tab with unsaved changes in turn.
 
+**⇧⌘T** reopens the file of the last tab you closed. Drag a tab along the strip to move it, and right-click it to close the others, copy its path or reveal it in Finder. Once the tabs would get too narrow to read, the strip scrolls sideways instead, and keeps the tab in front in view.
+
+The files open in tabs are remembered. The next time Plaintain starts, it opens them again in the same order, with the same one in front. Untitled tabs aren't remembered; any unsaved text in them comes back through recovery instead.
+
 ## Encodings
 
 Plaintain works out a file's encoding when it opens it and shows it in the status bar. A byte-order mark is believed. Without one, the file is checked as UTF-8, not assumed to be.

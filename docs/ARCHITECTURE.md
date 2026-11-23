@@ -145,6 +145,12 @@ Recovery keeps one snapshot per tab: slot 0 is `recovery.json`, slot *n* is `rec
 View preferences (wrap, line numbers, invisibles, zoom) are app-wide, so a change in one tab is copied to
 the others.
 
+The files open in tabs, in order, and which one is in front, are saved to `settings.json` (`OpenFiles`,
+`ActiveOpenFile`) whenever that changes. `App` calls `RestoreOpenTabs` at launch, before a file from the
+command line opens; test windows never do. Restored files don't go to the recent-files list. The strip
+(`MainWindow.TabStrip.cs`) gives each tab an equal share of the width, down to a minimum, then scrolls.
+Drag tracking captures the pointer on the strip, not the tab, because a move rebuilds the tab items.
+
 ## 5. Packaging
 
 `build/package-mac.sh` (or `just publish-app`) builds `Plaintain.app` from `Plaintain.Desktop/Info.plist`.

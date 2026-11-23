@@ -79,6 +79,13 @@ public sealed class AppSettings
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public List<string> RecentFiles { get; } = [];
 
+    /// <summary>The files open in tabs when Plaintain last quit, in tab order; the next launch opens them again.</summary>
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public List<string> OpenFiles { get; } = [];
+
+    /// <summary>Which of <see cref="OpenFiles"/> was in front, or -1 for an untitled tab.</summary>
+    public int ActiveOpenFile { get; set; } = -1;
+
     /// <summary>Record <paramref name="path"/> as the most recent, de-duplicated and capped.</summary>
     public void PushRecent(string path)
     {

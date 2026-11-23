@@ -282,4 +282,112 @@ public class TabTests : IDisposable
         Assert.Equal("second buffer", next.EditorView.Text);
         Assert.True(next.EditorView.IsDirty);
     }
+
+    [AvaloniaFact]
+    public void Reopen_closed_tab_brings_back_the_last_file_closed()
+    {
+        var window = Open();
+        window.OpenPath(WriteFile("a.txt", "a"));
+        window.OpenPath(WriteFile("b.txt", "b"));
+        window.OpenPath(WriteFile("c.txt", "c"));
+        Assert.True(window.CloseTabForTest(1).Result);
+        Assert.True(window.CloseTabForTest(1).Result);
+        Assert.Equal(["a.txt"], window.TabLabelsForTest);
+
+        window.ReopenClosedTabForTest();
+        Assert.Equal(["a.txt", "c.txt"], window.TabLabelsForTest);
+        Assert.Equal("c", window.EditorView.Editor.Buffer.Document.GetText());
+
+        window.ReopenClosedTabForTest();
+        Assert.Equal(["a.txt", "c.txt", "b.txt"], window.TabLabelsForTest);
+
+        window.ReopenClosedTabForTest(); // nothing left to reopen
+        Assert.Equal(3, window.TabCountForTest);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Close_other_tabs_keeps_only_the_chosen_one()
+    {
+        var window = Open();
+        window.OpenPath(WriteFile("a.txt", "a"));
+        window.OpenPath(WriteFile("b.txt", "b"));
+        window.OpenPath(WriteFile("c.txt", "c"));
+
+        window.CloseOtherTabsForTest(1).Wait();
+
+        Assert.Equal(["b.txt"], window.TabLabelsForTest);
+        Assert.False(window.TabStripVisibleForTest);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Moving_a_tab_reorders_the_strip_and_keeps_it_in_front()
+    {
+        var window = Open();
+        window.OpenPath(WriteFile("a.txt", "a"));
+        window.OpenPath(WriteFile("b.txt", "b"));
+        window.OpenPath(WriteFile("c.txt", "c"));
+        window.SelectTabForTest(0);
+
+        window.MoveTabForTest(0, 2);
+
+        Assert.Equal(["b.txt", "c.txt", "a.txt"], window.TabLabelsForTest);
+        Assert.Equal(2, window.ActiveTabIndexForTest);
+        Assert.Equal("a", window.EditorView.Editor.Buffer.Document.GetText());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Open_tabs_are_reopened_at_the_next_launch_in_order_with_the_same_one_in_front()
+    {
+        string settingsPath = Path.Combine(_dir, "settings.json");
+        string a = WriteFile("a.txt", "a");
+        string b = WriteFile("b.txt", "b");
+        string gone = WriteFile("gone.txt", "gone");
+
+        var first = TestShell.NewWindow(new SettingsService(settingsPath));
+        first.Show();
+        first.OpenPath(a);
+        first.OpenPath(gone);
+        first.OpenPath(b);
+        first.NewTabForTest(); // untitled: not remembered
+        first.SelectTabForTest(2);
+        first.Close();
+        File.Delete(gone);
+
+        var next = TestShell.NewWindow(new SettingsService(settingsPath));
+        next.Show();
+        next.RestoreOpenTabs();
+
+        Assert.Equal(["a.txt", "b.txt"], next.TabLabelsForTest);
+        Assert.Equal(1, next.ActiveTabIndexForTest);
+        next.Close();
+    }
+
+    [AvaloniaFact]
+    public void Restored_tabs_do_not_crowd_the_recent_files_list()
+    {
+        string settingsPath = Path.Combine(_dir, "settings.json");
+        var settings = new SettingsService(settingsPath);
+        settings.Settings.OpenFiles.Add(WriteFile("a.txt", "a"));
+        settings.Settings.ActiveOpenFile = 0;
+        settings.Save();
+
+        var window = TestShell.NewWindow(new SettingsService(settingsPath));
+        window.Show();
+        window.RestoreOpenTabs();
+
+        Assert.Equal(["a.txt"], window.TabLabelsForTest);
+        Assert.Empty(new SettingsService(settingsPath).Settings.RecentFiles);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData(800, 2, 800)]
+    [InlineData(800, 5, 800)]
+    [InlineData(800, 6, 900)]
+    [InlineData(300, 3, 450)]
+    public void Tab_row_fills_the_strip_until_tabs_reach_their_minimum_width(double viewport, int count, double expected) =>
+        Assert.Equal(expected, MainWindow.TabRowWidth(viewport, count));
 }

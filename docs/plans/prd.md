@@ -36,7 +36,8 @@ and writes it back byte for byte.
 ## 4. Files
 
 - **Open** via the CLI (`plaintain <file>`), Finder association / "Open With", or the in-app dialog.
-  One window holds a document per **tab** (⌘T new, ⌘W close, ⇧⌘] / ⇧⌘[ to step). A file opens in a new
+  One window holds a document per **tab** (⌘T new, ⌘W close, ⇧⌘T reopen closed, ⇧⌘] / ⇧⌘[ to step); the
+  files open in tabs reopen at the next launch. A file opens in a new
   tab unless the tab in front is an empty untitled buffer, so opening never replaces a document; a file
   already open comes to the front. Closing a dirty tab, or the window, prompts.
 - **Encoding decision tree** (implemented in `shared/Plaintain.Text`'s `TextFileCodec`):

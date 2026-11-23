@@ -1,12 +1,6 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Plaintain.Components.Commands;
-using Plaintain.Components.Theming;
 using Plaintain.Control.Controls;
 using Plaintain.Control.Views;
 using Plaintain.Desktop.Services;
@@ -15,8 +9,9 @@ namespace Plaintain.Desktop.Views;
 
 /// <summary>
 /// Tabs: several documents in the one window. ⌘T opens an untitled tab, ⌘W closes the one in front (and the
-/// window with the last), ⌘⇧] and ⌘⇧[ step through them, and ⌘1–⌘9 jump to one. The strip only appears
-/// once there are two, so a window with one document looks exactly as it always did.
+/// window with the last), ⇧⌘T reopens the last one closed, ⌘⇧] and ⌘⇧[ step through them, and ⌘1–⌘9 jump
+/// to one. The files open in tabs are remembered, and the next launch opens them again. The strip itself
+/// (MainWindow.TabStrip.cs) only appears once there are two tabs.
 /// <para>
 /// Each tab is a <see cref="DocumentTab"/>: its own editor, file, encoding, auto-save, watcher and recovery
 /// snapshot. The view settings (wrap, line numbers, invisibles, zoom) are app-wide preferences, so changing
@@ -28,14 +23,11 @@ public sealed partial class MainWindow
     private readonly List<DocumentTab> _tabs = [];
     private DocumentTab _active;
 
-    private readonly Border _tabStrip = new()
-    {
-        IsVisible = false,
-        Background = Tokens.Active.SurfaceInset,
-        BorderBrush = Tokens.Active.SurfaceBorder,
-        BorderThickness = new Thickness(0, 0, 0, 1),
-        Child = new UniformGrid { Rows = 1 },
-    };
+    // Files of tabs closed this session, most recent last, for ⇧⌘T.
+    private readonly List<string> _closedPaths = [];
+
+    // Set while the last session's tabs are being reopened, so each one doesn't rewrite the saved list.
+    private bool _restoringTabs;
 
     // Set while one tab's view setting is being copied to the others, so their change handlers don't
     // copy it back and save the settings once per tab.
@@ -48,6 +40,8 @@ public sealed partial class MainWindow
     private static KeyGesture NextTabGesture => Shortcut.Cmd(Key.OemCloseBrackets, KeyModifiers.Shift).ToGesture();
 
     private static KeyGesture PreviousTabGesture => Shortcut.Cmd(Key.OemOpenBrackets, KeyModifiers.Shift).ToGesture();
+
+    private static KeyGesture ReopenClosedTabGesture => Shortcut.Cmd(Key.T, KeyModifiers.Shift).ToGesture();
 
     /// <summary>Make a tab with the current preferences, add it after the others, and return it. Doesn't select it.</summary>
     private DocumentTab CreateTab()
@@ -165,6 +159,7 @@ public sealed partial class MainWindow
         _active = tab;
         _editorHost.Child = tab.View;
         UpdateChrome();
+        RememberOpenTabs();
 
         // A new tab's editor has only just joined the window and isn't laid out yet, so focusing it now is
         // ignored. Focus it again once layout has run, unless another tab has come to the front by then.
@@ -236,6 +231,11 @@ public sealed partial class MainWindow
         _tabs.Remove(tab);
         tab.Dispose();
         tab.Recovery.Clear(); // closed without saving on purpose: nothing to offer back next launch
+        if (tab.Path is { } path)
+        {
+            _closedPaths.Remove(path);
+            _closedPaths.Add(path);
+        }
 
         if (tab == _active)
         {
@@ -244,9 +244,120 @@ public sealed partial class MainWindow
         else
         {
             RefreshTabStrip();
+            RememberOpenTabs();
         }
 
         return true;
+    }
+
+    /// <summary>Close every tab but <paramref name="keep"/>, stopping at the first one whose prompt is cancelled.</summary>
+    private async Task CloseOtherTabsAsync(DocumentTab keep)
+    {
+        foreach (var tab in _tabs.Where(t => t != keep).ToList())
+        {
+            if (!await CloseTabAsync(tab))
+            {
+                return;
+            }
+        }
+
+        SelectTab(keep);
+    }
+
+    /// <summary>
+    /// ⇧⌘T: open the most recently closed tab's file again. Untitled tabs have nothing to reopen, and a file
+    /// that has since been deleted or opened again is skipped.
+    /// </summary>
+    private void ReopenClosedTab()
+    {
+        if (_overlay.IsOpen)
+        {
+            return;
+        }
+
+        while (_closedPaths.Count > 0)
+        {
+            string path = _closedPaths[^1];
+            _closedPaths.RemoveAt(_closedPaths.Count - 1);
+            if (File.Exists(path) && !_tabs.Any(t => t.Path == path))
+            {
+                OpenPath(path);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Move the tab at <paramref name="from"/> to <paramref name="to"/>, keeping it in front if it was.</summary>
+    private void MoveTab(int from, int to)
+    {
+        if (from == to || from < 0 || to < 0 || from >= _tabs.Count || to >= _tabs.Count)
+        {
+            return;
+        }
+
+        var tab = _tabs[from];
+        _tabs.RemoveAt(from);
+        _tabs.Insert(to, tab);
+        RefreshTabStrip();
+        RememberOpenTabs();
+    }
+
+    /// <summary>
+    /// Save which files are open, in tab order, and which one is in front, so the next launch can open them
+    /// again. Untitled buffers aren't listed: they have no file, and unsaved text is what crash recovery is
+    /// for. Writes only when the list actually changed.
+    /// </summary>
+    private void RememberOpenTabs()
+    {
+        if (_restoringTabs)
+        {
+            return;
+        }
+
+        var paths = _tabs.Where(t => t.Path is not null).Select(t => t.Path!).ToList();
+        int active = _active.Path is { } current ? paths.IndexOf(current) : -1;
+        var s = _settings.Settings;
+        if (active == s.ActiveOpenFile && paths.SequenceEqual(s.OpenFiles, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        s.OpenFiles.Clear();
+        s.OpenFiles.AddRange(paths);
+        s.ActiveOpenFile = active;
+        _settings.Save();
+    }
+
+    /// <summary>
+    /// Open the files that were in tabs when Plaintain last quit, in the same order, with the same one in
+    /// front. Files that have gone missing since are dropped quietly. Called once at launch, before a file
+    /// named on the command line opens beside them.
+    /// </summary>
+    public void RestoreOpenTabs()
+    {
+        var s = _settings.Settings;
+        var paths = s.OpenFiles.Where(File.Exists).ToList();
+        string? front = s.ActiveOpenFile >= 0 && s.ActiveOpenFile < s.OpenFiles.Count ? s.OpenFiles[s.ActiveOpenFile] : null;
+
+        _restoringTabs = true;
+        try
+        {
+            foreach (string path in paths)
+            {
+                OpenPath(path, pushRecent: false);
+            }
+
+            if (_tabs.FirstOrDefault(t => t.Path is not null && t.Path == front) is { } tab)
+            {
+                SelectTab(tab);
+            }
+        }
+        finally
+        {
+            _restoringTabs = false;
+        }
+
+        RememberOpenTabs();
     }
 
     /// <summary>Tab chords on the window, beside the file ones.</summary>
@@ -256,6 +367,7 @@ public sealed partial class MainWindow
         KeyBindings.Add(new KeyBinding { Gesture = CloseTabGesture, Command = new RelayCommand(() => _ = CloseTabAsync(_active)) });
         KeyBindings.Add(new KeyBinding { Gesture = NextTabGesture, Command = new RelayCommand(() => SelectAdjacentTab(+1)) });
         KeyBindings.Add(new KeyBinding { Gesture = PreviousTabGesture, Command = new RelayCommand(() => SelectAdjacentTab(-1)) });
+        KeyBindings.Add(new KeyBinding { Gesture = ReopenClosedTabGesture, Command = new RelayCommand(ReopenClosedTab) });
 
         // Off macOS, Ctrl+PageDown / Ctrl+PageUp too: the chords Windows and Linux apps use for tabs.
         if (!OperatingSystem.IsMacOS())
@@ -270,97 +382,6 @@ public sealed partial class MainWindow
             int number = i + 1;
             KeyBindings.Add(new KeyBinding { Gesture = Shortcut.Cmd(digits[i]).ToGesture(), Command = new RelayCommand(() => SelectTabByNumber(number)) });
         }
-    }
-
-    /// <summary>Rebuild the strip's labels from the tabs. A handful of controls, so rebuilding is cheaper than diffing.</summary>
-    private void RefreshTabStrip()
-    {
-        var row = (UniformGrid)_tabStrip.Child!;
-        _tabStrip.IsVisible = _tabs.Count > 1;
-        if (!_tabStrip.IsVisible)
-        {
-            row.Children.Clear();
-            return;
-        }
-
-        // Rebuild only when the set of tabs or a label changed; this runs on every keystroke.
-        string signature = string.Join('\n', _tabs.Select(t => $"{t == _active}|{t.View.IsDirty}|{t.DisplayName}"));
-        if (signature == _tabStripSignature && row.Children.Count == _tabs.Count)
-        {
-            return;
-        }
-
-        _tabStripSignature = signature;
-        row.Children.Clear();
-        foreach (var tab in _tabs)
-        {
-            row.Children.Add(BuildTabItem(tab));
-        }
-    }
-
-    private string? _tabStripSignature;
-
-    private Border BuildTabItem(DocumentTab tab)
-    {
-        var palette = Tokens.Active;
-        bool active = tab == _active;
-
-        var close = new Button
-        {
-            Content = "×",
-            FontSize = 13,
-            Padding = new Thickness(5, 0),
-            MinHeight = 0,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Foreground = palette.MutedText,
-            VerticalAlignment = VerticalAlignment.Center,
-            Focusable = false,
-        };
-        ToolTip.SetTip(close, "Close Tab");
-        close.Click += (_, e) =>
-        {
-            e.Handled = true;
-            _ = CloseTabAsync(tab);
-        };
-        DockPanel.SetDock(close, Dock.Right);
-
-        var label = new TextBlock
-        {
-            Text = (tab.View.IsDirty ? "● " : string.Empty) + tab.DisplayName,
-            FontSize = 12,
-            Foreground = active ? palette.Text : palette.MutedText,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        ToolTip.SetTip(label, tab.Path ?? "Untitled");
-
-        var item = new Border
-        {
-            Background = active ? palette.Surface : Brushes.Transparent,
-            BorderBrush = palette.SurfaceBorder,
-            BorderThickness = new Thickness(0, 0, 1, 0),
-            Padding = new Thickness(10, 4, 4, 4),
-            Child = new DockPanel { Children = { close, label } },
-            Tag = tab,
-        };
-
-        // Left click selects; middle click closes, as in a browser.
-        item.PointerPressed += (_, e) =>
-        {
-            var point = e.GetCurrentPoint(item).Properties;
-            if (point.IsMiddleButtonPressed)
-            {
-                _ = CloseTabAsync(tab);
-            }
-            else if (point.IsLeftButtonPressed && tab != _active && !_overlay.IsOpen)
-            {
-                SelectTab(tab);
-            }
-        };
-
-        return item;
     }
 
     // ---- Test seams ------------------------------------------------------
@@ -383,4 +404,10 @@ public sealed partial class MainWindow
     internal void SelectAdjacentTabForTest(int delta) => SelectAdjacentTab(delta);
 
     internal void SelectTabByNumberForTest(int number) => SelectTabByNumber(number);
+
+    internal void ReopenClosedTabForTest() => ReopenClosedTab();
+
+    internal Task CloseOtherTabsForTest(int keep) => CloseOtherTabsAsync(_tabs[keep]);
+
+    internal void MoveTabForTest(int from, int to) => MoveTab(from, to);
 }

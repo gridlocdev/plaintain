@@ -64,6 +64,7 @@ public class App : Application
 
             var window = new MainWindow();
             desktop.MainWindow = window;
+            window.RestoreOpenTabs(); // the files that were in tabs when Plaintain last quit
 
             // Open a file passed on the command line — `plaintain <file>`, and the file association on the
             // platforms whose shell launches an app with the document in argv.

@@ -99,6 +99,7 @@ public sealed partial class MainWindow : Window
 
         InstallMenu(root);
 
+        BuildTabStrip();
         DockPanel.SetDock(_tabStrip, Dock.Top);
         root.Children.Add(_tabStrip);
 
@@ -212,6 +213,7 @@ public sealed partial class MainWindow : Window
         file.Items.Add(_recentMenu);
         file.Items.Add(new Separator());
         file.Items.Add(Action("_Close Tab", () => _ = CloseTabAsync(_active), CloseTabGesture));
+        file.Items.Add(Action("_Reopen Closed Tab", ReopenClosedTab, ReopenClosedTabGesture));
         file.Items.Add(new Separator());
         file.Items.Add(Action("_Save", () => _ = SaveAsync(), Shortcut.Cmd(Key.S).ToGesture()));
         file.Items.Add(Action("Save _As…", () => _ = SaveAsAsync(), Shortcut.Cmd(Key.S, KeyModifiers.Shift).ToGesture()));
@@ -297,6 +299,7 @@ public sealed partial class MainWindow : Window
         file.Menu.Items.Add(_nativeRecentMenu);
         file.Menu.Items.Add(new NativeMenuItemSeparator());
         file.Menu.Items.Add(Action("Close Tab", () => _ = CloseTabAsync(_active), Shortcut.Cmd(Key.W).ToGesture(mac: true)));
+        file.Menu.Items.Add(Action("Reopen Closed Tab", ReopenClosedTab, Shortcut.Cmd(Key.T, KeyModifiers.Shift).ToGesture(mac: true)));
         file.Menu.Items.Add(new NativeMenuItemSeparator());
         file.Menu.Items.Add(Action("Save", () => _ = SaveAsync(), Shortcut.Cmd(Key.S).ToGesture(mac: true)));
         file.Menu.Items.Add(Action("Save As…", () => _ = SaveAsAsync(), Shortcut.Cmd(Key.S, KeyModifiers.Shift).ToGesture(mac: true)));
