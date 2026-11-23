@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
@@ -72,6 +73,11 @@ public class SettingsTests : IDisposable
 
         // And it is really there: a point in the middle of the bar reaches the bar, both for the pointer
         // and for drawing. A bar pushed outside a parent's bounds is laid out but neither drawn nor hit.
+        // Hit testing walks the compositor's copy of the tree, which is only brought up to date on a render
+        // tick; without one, whether the window has a scene to hit yet depends on the render timer.
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
         var middle = bar.TranslatePoint(new Point(bar.Bounds.Width / 2, bar.Bounds.Height / 2), window)!.Value;
         var hit = window.InputHitTest(middle) as Avalonia.Visual;
         Assert.True(hit is not null && (ReferenceEquals(hit, bar) || hit.GetVisualAncestors().Contains(bar)),

@@ -284,14 +284,14 @@ public class TabTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void Reopen_closed_tab_brings_back_the_last_file_closed()
+    public async Task Reopen_closed_tab_brings_back_the_last_file_closed()
     {
         var window = Open();
         window.OpenPath(WriteFile("a.txt", "a"));
         window.OpenPath(WriteFile("b.txt", "b"));
         window.OpenPath(WriteFile("c.txt", "c"));
-        Assert.True(window.CloseTabForTest(1).Result);
-        Assert.True(window.CloseTabForTest(1).Result);
+        Assert.True(await window.CloseTabForTest(1));
+        Assert.True(await window.CloseTabForTest(1));
         Assert.Equal(["a.txt"], window.TabLabelsForTest);
 
         window.ReopenClosedTabForTest();
@@ -307,14 +307,14 @@ public class TabTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void Close_other_tabs_keeps_only_the_chosen_one()
+    public async Task Close_other_tabs_keeps_only_the_chosen_one()
     {
         var window = Open();
         window.OpenPath(WriteFile("a.txt", "a"));
         window.OpenPath(WriteFile("b.txt", "b"));
         window.OpenPath(WriteFile("c.txt", "c"));
 
-        window.CloseOtherTabsForTest(1).Wait();
+        await window.CloseOtherTabsForTest(1);
 
         Assert.Equal(["b.txt"], window.TabLabelsForTest);
         Assert.False(window.TabStripVisibleForTest);
