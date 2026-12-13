@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
 using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
 using Plaintain.Components.Core.Documents;
 using Plaintain.Components.Input;
 using Plaintain.Components.Shell;
@@ -45,6 +46,28 @@ public class App : Application
         }
     }
 
+    /// <summary>
+    /// Route every error nothing else caught to the window, which logs it, snapshots the open documents
+    /// and keeps the app running (see <c>MainWindow.HandleUnexpectedError</c>). An error on another thread
+    /// still ends the process, as .NET insists, but is logged first, so its cause isn't lost.
+    /// </summary>
+    private static void CatchUnexpectedErrors(MainWindow window)
+    {
+        Dispatcher.UIThread.UnhandledException += (_, e) => e.Handled = window.HandleUnexpectedError(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception exception)
+            {
+                window.Errors.Write(exception, "on a background thread");
+            }
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            window.Errors.Write(e.Exception, "in a background task nobody awaited");
+            e.SetObserved();
+        };
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -65,6 +88,7 @@ public class App : Application
 
             var window = new MainWindow();
             desktop.MainWindow = window;
+            CatchUnexpectedErrors(window);
             window.RestoreOpenTabs(); // the files that were in tabs when Plaintain last quit
 
             // Open a file passed on the command line — `plaintain <file>`, and the file association on the

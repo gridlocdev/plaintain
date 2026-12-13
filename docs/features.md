@@ -28,6 +28,8 @@ Saves are atomic: Plaintain writes a temporary file next to the original, then r
 
 Every 30 seconds, each edited document is also copied to a recovery snapshot, one per tab. If Plaintain quits without saving, it offers the text back the next time it starts, each document in its own tab. You can change both intervals in **Preferences**.
 
+If Plaintain hits an unexpected error, it saves every edited document to recovery straight away, keeps running and tells you. The details go to `errors.log` beside `settings.json`, which is the file to attach to a bug report.
+
 ## Files that change on disk
 
 When another program changes the open file and you have no unsaved edits, Plaintain reloads it. If you have unsaved edits, it keeps them, says "changed on disk" in the status bar, and asks what to do the next time you save: **Reload**, **Save As…** or **Keep Mine**. Reload is one undoable step, so ⌘Z brings your version back.

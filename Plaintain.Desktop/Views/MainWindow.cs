@@ -86,6 +86,7 @@ public sealed partial class MainWindow : Window
         Width = 900;
         Height = 640;
 
+        Errors = new ErrorLog(Path.Combine(_settings.Folder, "errors.log"));
         Themes = new ThemeLibrary(Path.Combine(_settings.Folder, "themes"));
         _active = CreateTab();
         _commands = _active.Commands;
