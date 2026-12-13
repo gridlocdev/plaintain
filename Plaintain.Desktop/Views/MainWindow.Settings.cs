@@ -17,21 +17,28 @@ public sealed partial class MainWindow
     /// is where it belongs). The form is the shared <see cref="SettingsEditorView"/>, so the layout and
     /// commit logic live there; what stays here is which settings exist and what applying
     /// one means for the live editor.
+    /// <para>Each change applies and is saved the moment it is made, as in a macOS settings window, so
+    /// you see what a theme or a font size looks like without closing the dialog to find out. There is
+    /// nothing to cancel, so the dialog has one button, Done; Esc closes it too.</para>
     /// </summary>
-    private async void ShowSettings()
+    private void ShowSettings()
     {
+        if (_overlay.IsOpen)
+        {
+            return;
+        }
+
         var s = _settings.Settings;
         Themes.Reload(); // pick up a theme file added since the window opened
         var form = BuildSettingsForm(s, Themes);
-
-        if (!await _overlay.ShowModalAsync(new FormDialog("Preferences", form)))
+        form.Changed += (_, _) =>
         {
-            return; // Cancel / Esc — leave settings untouched
-        }
+            form.Commit();
+            ApplySettings(s);
+            _settings.Save();
+        };
 
-        form.Commit();
-        ApplySettings(s);
-        _settings.Save();
+        _ = _overlay.ShowModalAsync(new FormDialog("Preferences", form, okLabel: "Done", cancelLabel: null));
     }
 
     /// <summary>The Preferences form over <paramref name="s"/> (also the seam the UI tests drive).</summary>

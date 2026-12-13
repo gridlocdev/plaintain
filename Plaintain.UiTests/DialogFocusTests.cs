@@ -60,11 +60,11 @@ public sealed class DialogFocusTests : IDisposable
     }
 
     /// <summary>
-    /// Opening on the Theme drop-down mustn't cost Return its meaning: it accepts, as before and as in a
-    /// macOS dialog. Space is what opens the list.
+    /// Opening on the Theme drop-down mustn't cost Return its meaning: it presses Done, as in a macOS
+    /// dialog. Space is what opens the list.
     /// </summary>
     [AvaloniaFact]
-    public void Return_on_the_first_drop_down_still_accepts_Preferences_and_Space_opens_it()
+    public void Return_on_the_first_drop_down_closes_Preferences_and_Space_opens_it()
     {
         var window = Open();
         Press(window, PhysicalKey.Comma, Command);
@@ -76,17 +76,14 @@ public sealed class DialogFocusTests : IDisposable
         Assert.False(theme.IsDropDownOpen);
         Assert.Same(theme, Focused(window));
 
-        string settingsFile = Path.Combine(_dir, "settings.json");
-        Assert.False(File.Exists(settingsFile));
         Press(window, PhysicalKey.Enter);
         Assert.False(theme.IsDropDownOpen);
-        Assert.True(File.Exists(settingsFile), "OK saves the settings; Cancel would not");
-        Assert.Same(window.EditorView.Editor, Focused(window));
+        Assert.Same(window.EditorView.Editor, Focused(window)); // the dialog closed
         Assert.Equal(string.Empty, window.EditorView.Text); // the Return didn't fall through to the document
     }
 
     [AvaloniaFact]
-    public void Tab_visits_the_fields_then_Cancel_and_OK_and_wraps_without_stopping_on_the_dialog()
+    public void Tab_visits_the_fields_then_Done_and_wraps_without_stopping_on_the_dialog()
     {
         var window = Open();
         Press(window, PhysicalKey.Comma, Command);
@@ -101,9 +98,8 @@ public sealed class DialogFocusTests : IDisposable
 
         Assert.Same(first, stops[^1]); // it wrapped back round
         Assert.DoesNotContain(stops, s => s is ModalDialog<bool>);
-        Assert.Equal("Cancel", Assert.IsType<Button>(stops[^3]).Content);
-        Assert.Equal("OK", Assert.IsType<Button>(stops[^2]).Content);
-        Assert.DoesNotContain(stops.Take(stops.Count - 3), s => s?.GetType() == typeof(Button)); // fields first
+        Assert.Equal("Done", Assert.IsType<Button>(stops[^2]).Content);
+        Assert.DoesNotContain(stops.Take(stops.Count - 2), s => s?.GetType() == typeof(Button)); // fields first
     }
 
     [AvaloniaFact]

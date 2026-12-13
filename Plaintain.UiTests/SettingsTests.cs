@@ -117,6 +117,34 @@ public class SettingsTests : IDisposable
     }
 
     /// <summary>
+    /// Preferences applies as you go: a change reaches the window and the settings file while the dialog
+    /// is still open, so there is nothing to confirm and one button, Done.
+    /// </summary>
+    [AvaloniaFact]
+    public void A_change_in_Preferences_applies_and_saves_at_once()
+    {
+        var window = Open();
+        window.KeyPressQwerty(PhysicalKey.Comma, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+
+        var dialog = window.GetVisualDescendants().OfType<Plaintain.Components.Overlays.FormDialog>().Single();
+        var buttons = dialog.GetVisualDescendants().OfType<Button>().Where(b => b.GetType() == typeof(Button)).ToList();
+        Assert.Equal(["Done"], buttons.Select(b => b.Content));
+
+        var statusBar = window.GetVisualDescendants().OfType<CheckBox>().Single(c => Equals(c.Content, "Show status bar"));
+        statusBar.IsChecked = false;
+        var lineNumbers = window.GetVisualDescendants().OfType<CheckBox>().Single(c => Equals(c.Content, "Show line numbers"));
+        lineNumbers.IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(window.StatusBarVisibleForTest);
+        Assert.False(window.EditorView.Editor.ShowLineNumbers);
+        var saved = new SettingsService(_path).Settings; // i.e. what the next launch reads
+        Assert.False(saved.ShowStatusBar);
+        Assert.False(saved.ShowLineNumbers);
+    }
+
+    /// <summary>
     /// The current-line tint is on until someone says otherwise — this setting exists so it can be turned
     /// off, not to change what the editor does by default — and the answer reaches the open document.
     /// </summary>

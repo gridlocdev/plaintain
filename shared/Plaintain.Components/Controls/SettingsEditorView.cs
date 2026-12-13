@@ -33,6 +33,12 @@ public abstract class SettingsField
     /// <summary>Write the editor's value back through the setter. A field that was never built is a no-op.</summary>
     internal abstract void Commit();
 
+    /// <summary>Raised when someone changes the editor's value, for a form that applies as you go.</summary>
+    internal event Action? Changed;
+
+    /// <summary>Raise <see cref="Changed"/>; each editor calls it from its own value-changed event.</summary>
+    protected void OnChanged() => Changed?.Invoke();
+
     /// <summary>
     /// Whether the row needs a separate label column. False for an editor that carries its own text (a
     /// checkbox), which reads better spanning the full width than as a bare box in the value column.
@@ -56,8 +62,12 @@ public sealed class ToggleSetting : SettingsField
 
     internal override bool WantsLabelColumn => false;
 
-    internal override Control CreateEditor() =>
+    internal override Control CreateEditor()
+    {
         _box = new CheckBox { Content = Label, IsChecked = _get() };
+        _box.IsCheckedChanged += (_, _) => OnChanged();
+        return _box;
+    }
 
     internal override void Commit()
     {
@@ -102,15 +112,20 @@ public sealed class NumberSetting : SettingsField
         _decimals = decimals;
     }
 
-    internal override Control CreateEditor() => _spinner = new NumericUpDown
+    internal override Control CreateEditor()
     {
-        Minimum = (decimal)_minimum,
-        Maximum = (decimal)_maximum,
-        Increment = (decimal)_step,
-        Value = (decimal)Math.Clamp(_get(), _minimum, _maximum),
-        FormatString = _decimals <= 0 ? "0" : "0." + new string('0', _decimals),
-        HorizontalAlignment = HorizontalAlignment.Stretch,
-    };
+        _spinner = new NumericUpDown
+        {
+            Minimum = (decimal)_minimum,
+            Maximum = (decimal)_maximum,
+            Increment = (decimal)_step,
+            Value = (decimal)Math.Clamp(_get(), _minimum, _maximum),
+            FormatString = _decimals <= 0 ? "0" : "0." + new string('0', _decimals),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        _spinner.ValueChanged += (_, _) => OnChanged();
+        return _spinner;
+    }
 
     internal override void Commit()
     {
@@ -168,12 +183,17 @@ public sealed class ChoiceSetting : SettingsField
             hint);
     }
 
-    internal override Control CreateEditor() => _combo = new ComboBox
+    internal override Control CreateEditor()
     {
-        ItemsSource = _options,
-        SelectedIndex = Math.Clamp(_get(), 0, Math.Max(_options.Count - 1, 0)),
-        HorizontalAlignment = HorizontalAlignment.Stretch,
-    };
+        _combo = new ComboBox
+        {
+            ItemsSource = _options,
+            SelectedIndex = Math.Clamp(_get(), 0, Math.Max(_options.Count - 1, 0)),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        _combo.SelectionChanged += (_, _) => OnChanged();
+        return _combo;
+    }
 
     internal override void Commit()
     {
@@ -190,10 +210,11 @@ public sealed record SettingsSection(string Title, IReadOnlyList<SettingsField> 
 /// <summary>
 /// The shared settings form (each app's Preferences body): a declared list of
 /// <see cref="SettingsSection"/>s rendered as labelled rows, so each app configures its
-/// config file through the same surface instead of hand-rolling a grid per app. The host wraps it in a
-/// <c>FormDialog</c> and calls <see cref="Commit"/> only when the user accepts — until then the settings
-/// object is untouched, so Cancel and Esc are genuinely free. Persisting the result, and applying it to the
-/// live UI, stay the host's job: only it knows which of its settings need more than a value written.
+/// config file through the same surface instead of hand-rolling a grid per app. Nothing is written to the
+/// settings object until the host calls <see cref="Commit"/>: either when the user accepts an OK/Cancel
+/// dialog, or on every <see cref="Changed"/> for a form that applies as you go. Persisting the result, and
+/// applying it to the live UI, stay the host's job: only it knows which of its settings need more than a
+/// value written.
 /// </summary>
 public sealed class SettingsEditorView : UserControl
 {
@@ -217,6 +238,7 @@ public sealed class SettingsEditorView : UserControl
             {
                 _fields.Add(field);
                 stack.Children.Add(Row(field));
+                field.Changed += () => Changed?.Invoke(this, EventArgs.Empty);
             }
 
             first = false;
@@ -224,6 +246,9 @@ public sealed class SettingsEditorView : UserControl
 
         Content = ScrollGutter.Wrap(stack);
     }
+
+    /// <summary>Raised when any field's value is changed by the user (not when the form is built).</summary>
+    public event EventHandler? Changed;
 
     /// <summary>The fields on this form, in declaration order (the seam the UI tests drive).</summary>
     public IReadOnlyList<SettingsField> Fields => _fields;

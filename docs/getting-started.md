@@ -44,4 +44,4 @@ plaintain info server.log     # encoding, line endings, and line/word/character/
 
 ## Where your settings live
 
-On macOS, settings, crash-recovery snapshots and your own colour themes are in `~/Library/Application Support/Plaintain`. Open **Preferences** with ⌘, to change the theme, font size, word wrap, the status bar, auto-save and recovery snapshots.
+On macOS, settings, crash-recovery snapshots and your own colour themes are in `~/Library/Application Support/Plaintain`. Open **Preferences** with ⌘, to change the theme, font size, word wrap, the status bar, auto-save and recovery snapshots. Each change applies as soon as you make it.

@@ -165,7 +165,7 @@ public sealed class OverlayHost : Panel
     }
 
     /// <summary>Wrap a modal body in a themed floating card (title + shadow) with Tab trapped inside it.</summary>
-    private Border BuildChrome(Control body, string title)
+    private static Border BuildChrome(Control body, string title)
     {
         // A DockPanel, not a StackPanel. A StackPanel arranges every child at the height it *asks* for and
         // reads the card's MaxHeight as somebody else's problem, so a dialog whose content outgrew the card
@@ -193,7 +193,7 @@ public sealed class OverlayHost : Panel
         {
             MaxWidth = 760,
             MaxHeight = 640,
-            Background = Tokens.For(ActualThemeVariant).Surface,
+            Background = Tokens.Active.Surface, // the live brush, so a theme changed in Preferences repaints the card
             CornerRadius = new CornerRadius(8),
 
             // The large card's inset, 24. Sixteen was drawn for the
