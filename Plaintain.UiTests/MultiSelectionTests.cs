@@ -306,4 +306,46 @@ public class MultiSelectionTests
 
         Assert.Equal(Key.D, command.Shortcut!.Value.Key);
     }
+
+    /// <summary>
+    /// ⌘A is one selection, the whole document. It used to keep the carets ⌘D had left inside it, so after
+    /// typing over three occurrences, ⌘A then Backspace overlapped them and crashed the app.
+    /// </summary>
+    [AvaloniaFact]
+    public void Select_All_after_a_multi_selection_edit_leaves_one_selection_and_Backspace_clears_the_document()
+    {
+        var editor = Open("foo bar foo baz foo end");
+        editor.MoveCaret(1, extend: false);
+        editor.AddNextOccurrence();
+        editor.AddNextOccurrence();
+        editor.AddNextOccurrence();
+        Type(editor, "q");
+        Assert.True(editor.HasMultipleSelections);
+
+        Press(editor, Key.A, OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
+        Assert.False(editor.HasMultipleSelections);
+
+        Press(editor, Key.Back);
+        Assert.Equal(string.Empty, editor.Text);
+        Type(editor, "z");
+        Assert.Equal("z", editor.Text);
+    }
+
+    /// <summary>
+    /// Overlapping ranges merge into one, however they nest: a range holding several others used to merge
+    /// with only the first, and the rebuild then read a negative length.
+    /// </summary>
+    [AvaloniaFact]
+    public void Overlapping_ranges_merge_even_when_one_holds_several_others()
+    {
+        var ranges = new List<Plaintain.Text.Document.Selection>
+        {
+            new(0, 23), new(4, 5), new(8, 9), new(16, 17), new(30, 32), new(31, 34), new(40, 40), new(40, 40),
+        };
+
+        Assert.True(PlainTextEditor.Trim(ranges));
+        Assert.Equal(
+            [new(0, 23), new(30, 34), new(40, 40)],
+            ranges);
+    }
 }

@@ -268,7 +268,8 @@ public sealed partial class PlainTextEditor
             return false;
         }
 
-        return ReplaceRanges(AllSelections(), text);
+        var ranges = new List<Selection>(AllSelections());
+        return Trim(ranges) && ReplaceRanges(ranges, text);
     }
 
     /// <summary>
@@ -384,18 +385,30 @@ public sealed partial class PlainTextEditor
     }
 
     /// <summary>
-    /// Merge ranges that have run into each other — two carets a character apart both delete backwards
-    /// onto the same character — so the rebuild never sees overlapping spans. Returns false when nothing
-    /// is left to do.
+    /// Merge ranges that have run into each other, so the rebuild never sees overlapping spans: two carets a
+    /// character apart both delete backwards onto the same character, a selection extended over another
+    /// one, two carets on the same spot. <paramref name="ranges"/> must be sorted by start. Returns false
+    /// when nothing is left to do.
+    /// <para>One forward pass, each range merged into the run before it. The backward pass this replaced
+    /// only compared neighbours, so a range holding several others (the whole document, under carets ⌘D had
+    /// left) merged with the first and still overlapped the rest, and the rebuild read a negative length
+    /// and threw.</para>
     /// </summary>
-    private static bool Trim(List<Selection> ranges)
+    internal static bool Trim(List<Selection> ranges)
     {
-        for (int i = ranges.Count - 1; i > 0; i--)
+        int i = 1;
+        while (i < ranges.Count)
         {
-            if (ranges[i].Start < ranges[i - 1].End)
+            var previous = ranges[i - 1];
+            var current = ranges[i];
+            if (current.Start < previous.End || (current.Start == previous.Start && current.End == previous.End))
             {
-                ranges[i - 1] = new Selection(ranges[i - 1].Start, Math.Max(ranges[i - 1].End, ranges[i].End));
+                ranges[i - 1] = new Selection(previous.Start, Math.Max(previous.End, current.End));
                 ranges.RemoveAt(i);
+            }
+            else
+            {
+                i++;
             }
         }
 

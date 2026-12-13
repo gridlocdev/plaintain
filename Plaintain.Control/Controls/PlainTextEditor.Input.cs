@@ -263,6 +263,9 @@ public sealed partial class PlainTextEditor
 
     public void SelectAll()
     {
+        // One selection, the whole document. The extras ⌘D left would otherwise sit inside it, and the next
+        // edit would act on all of them at once.
+        ClearExtraSelections();
         Buffer.Selection = new Selection(0, Buffer.Document.Length);
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
