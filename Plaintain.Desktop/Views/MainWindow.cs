@@ -35,6 +35,9 @@ public sealed partial class MainWindow : Window
     // Shown only away from 100%, where it is the answer to "why is this file suddenly huge?"; a permanent
     // "100%" would just be furniture.
     private readonly TextBlock _statusZoom = new() { IsVisible = false };
+
+    // The strip that holds the four blocks above; Preferences can hide it.
+    private readonly Border _statusBar;
     private readonly MenuItem _recentMenu = new() { Header = "Open _Recent" };
 
     // The macOS "Open Recent" submenu — the native counterpart of _recentMenu, and null off macOS (and on
@@ -103,9 +106,10 @@ public sealed partial class MainWindow : Window
         DockPanel.SetDock(_tabStrip, Dock.Top);
         root.Children.Add(_tabStrip);
 
-        var status = BuildStatusBar();
-        DockPanel.SetDock(status, Dock.Bottom);
-        root.Children.Add(status);
+        _statusBar = BuildStatusBar();
+        _statusBar.IsVisible = _settings.Settings.ShowStatusBar;
+        DockPanel.SetDock(_statusBar, Dock.Bottom);
+        root.Children.Add(_statusBar);
         root.Children.Add(_editorHost);
 
         Content = new Panel { Children = { root, _overlay } };
@@ -571,6 +575,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Test seam: the status bar's counts, which are the debounced part.</summary>
     internal string StatusCountsForTest => _statusCounts.Text ?? string.Empty;
+
+    /// <summary>Test seam: whether the status bar is shown.</summary>
+    internal bool StatusBarVisibleForTest => _statusBar.IsVisible;
 
     /// <summary>Test seam: the status bar's encoding and line-ending label.</summary>
     internal string StatusEncodingForTest => _statusEncoding.Text ?? string.Empty;

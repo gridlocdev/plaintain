@@ -43,6 +43,8 @@ public sealed partial class MainWindow
                 ThemePreferences.Labels, ThemePreferences.Hint),
             ColorThemeChoice("Dark theme", themes, dark: true, () => s.DarkColorTheme, v => s.DarkColorTheme = v),
             ColorThemeChoice("Light theme", themes, dark: false, () => s.LightColorTheme, v => s.LightColorTheme = v),
+            new ToggleSetting("Show status bar", () => s.ShowStatusBar, v => s.ShowStatusBar = v,
+                "The strip along the bottom of the window with the caret's line and column, the counts and the encoding. Hidden, it also hides the notes that a file is read-only or changed on disk; Save still asks before it writes either."),
         ]),
         new SettingsSection("Editor",
         [
@@ -100,6 +102,7 @@ public sealed partial class MainWindow
     private void ApplySettings(AppSettings s)
     {
         ApplyTheme(s);
+        _statusBar.IsVisible = s.ShowStatusBar;
 
         // WordWrap, ShowLineNumbers and ShowInvisibles persist themselves through the editor's PropertyChanged hook
         // (see CreateTab); assigning them here is what makes the change visible, in every tab.

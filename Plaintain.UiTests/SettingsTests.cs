@@ -110,7 +110,7 @@ public class SettingsTests : IDisposable
         var form = MainWindow.BuildSettingsForm(settings, new ThemeLibrary(null));
 
         Assert.Equal(
-            ["Theme", "Dark theme", "Light theme", "Wrap long lines at words", "Show line numbers", "Show invisibles",
+            ["Theme", "Dark theme", "Light theme", "Show status bar", "Wrap long lines at words", "Show line numbers", "Show invisibles",
              "Highlight the current line",
              "Highlight other occurrences of the selection", "Font size", "Auto-save", "Recovery snapshots"],
             form.Fields.Select(f => f.Label));
@@ -157,6 +157,25 @@ public class SettingsTests : IDisposable
     }
 
     /// <summary>
+    /// The status bar shows until someone hides it, and hiding it survives a restart.
+    /// </summary>
+    [AvaloniaFact]
+    public void The_status_bar_is_shown_by_default_and_can_be_hidden()
+    {
+        Assert.True(new AppSettings().ShowStatusBar);
+        Assert.True(Open().StatusBarVisibleForTest);
+
+        var service = new SettingsService(_path);
+        service.Settings.ShowStatusBar = false;
+        service.Save();
+
+        var window = TestShell.NewWindow(new SettingsService(_path)); // i.e. the next launch
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.StatusBarVisibleForTest);
+    }
+
+    /// <summary>
     /// The appearance is a preference like any other: unset it follows the OS, and choosing one is written
     /// to the file so the next launch opens in it. The drop-down's options are the shared enum's three, in the
     /// order the shared enum declares them — which is the order an index maps back to a value in.
@@ -198,8 +217,9 @@ public class SettingsTests : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         var boxes = form.GetLogicalDescendants().OfType<CheckBox>().ToList();
-        boxes[0].IsChecked = true;   // wrap
-        boxes[1].IsChecked = false;  // line numbers
+        boxes[0].IsChecked = false;  // status bar
+        boxes[1].IsChecked = true;   // wrap
+        boxes[2].IsChecked = false;  // line numbers
         var numbers = form.GetLogicalDescendants().OfType<NumericUpDown>().ToList();
         numbers[0].Value = 20m;  // font size
         numbers[1].Value = 60m;  // auto-save, once a minute
@@ -207,6 +227,7 @@ public class SettingsTests : IDisposable
         Assert.False(settings.WordWrap); // nothing written until the dialog is accepted
         form.Commit();
 
+        Assert.False(settings.ShowStatusBar);
         Assert.True(settings.WordWrap);
         Assert.False(settings.ShowLineNumbers);
         Assert.Equal(20, settings.FontSize);

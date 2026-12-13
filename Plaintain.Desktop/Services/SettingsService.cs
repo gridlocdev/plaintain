@@ -50,6 +50,12 @@ public sealed class AppSettings
 
     public double FontSize { get; set; } = 13;
 
+    /// <summary>
+    /// Whether the status bar along the window's bottom edge is shown. On by default: it is where the caret's
+    /// position, the counts, the encoding and the read-only and changed-on-disk notes live.
+    /// </summary>
+    public bool ShowStatusBar { get; set; } = true;
+
     /// <summary>The reading zoom applied on top of <see cref="FontSize"/>, on the shared zoom ladder
     /// (1.0 = 100%).</summary>
     public double Zoom { get; set; } = 1.0;

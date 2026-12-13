@@ -58,6 +58,8 @@ While something is selected, other places it appears are tinted, so you can see 
 
 Word wrap is off by default, which keeps a log's columns lined up. ⌥⌘R turns it on, and long lines then fold between words. ⌥⌘L hides or shows the line numbers. ⌘+ and ⌘− zoom, and ⌥⌘0 resets the zoom. Plaintain remembers each of these.
 
+To hide the status bar along the bottom of the window, turn off **Show status bar** in **Preferences**.
+
 ## Themes
 
 Plaintain follows the system's light or dark appearance unless you choose one in **Preferences**. You pick a colour theme for each appearance from nine built-in themes, or add your own as a JSON file. See [Colour themes](themes.md).
