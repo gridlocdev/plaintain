@@ -133,7 +133,11 @@ public sealed class ThemeLibrary
             GutterBackground: Pick("gutterBackground", d.GutterBackground),
             GutterText: Pick("gutterText", d.GutterText),
             CurrentLine: Pick("currentLine", d.CurrentLine),
-            Selection: Pick("selection", Color.FromArgb(0x40, accent.R, accent.G, accent.B)),
+            // An accent of its own gets the alpha that puts the built-ins' selections at macOS's level; without
+            // one, the base theme's selection is already there.
+            Selection: Pick("selection", colors.ContainsKey("accent")
+                ? Color.FromArgb(dark ? (byte)0x80 : (byte)0x50, accent.R, accent.G, accent.B)
+                : d.Selection),
             Caret: Pick("caret", accent),
             Accent: accent,
             FindMatch: Pick("findMatch", d.FindMatch));

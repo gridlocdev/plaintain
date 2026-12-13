@@ -40,7 +40,7 @@ Put a `.json` file in the `themes` folder beside Plaintain's `settings.json`. On
 | `gutterBackground` | The line-number column | The base theme's |
 | `gutterText` | Line numbers other than the caret's | The base theme's |
 | `currentLine` | The tint across the caret's row. Keep it faint and translucent. | The base theme's |
-| `selection` | The selection. Keep it translucent so the text shows through. Other occurrences of the selected text get the same colour at half its alpha. | `accent` at alpha `40` |
+| `selection` | The selection. Keep it translucent: other occurrences of the selected text get the same colour at half its alpha. | `accent` at alpha `80` on a dark base or `50` on a light one, or the base theme's when you don't set `accent` |
 | `caret` | The caret, and the find match you have stepped to | `accent` |
 | `accent` | The window's accent: buttons, focus rings and dialogs | The base theme's |
 | `findMatch` | Every other find match. Keep it translucent. | The base theme's |

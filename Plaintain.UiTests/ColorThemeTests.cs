@@ -63,6 +63,35 @@ public sealed class ColorThemeTests : IDisposable
     }
 
     /// <summary>
+    /// The selection has to be easy to find: on every built-in it stands out from the canvas at least as much
+    /// as the macOS text selection does in TextEdit (2.67:1 dark, 1.49:1 light), and the text on it still
+    /// meets 4.5:1.
+    /// </summary>
+    [AvaloniaFact]
+    public void Every_built_in_selection_is_as_visible_as_the_system_one()
+    {
+        foreach (var theme in EditorTheme.BuiltIn)
+        {
+            var c = theme.Colors;
+            var selected = Over(c.Selection, c.Background);
+            double stands = Contrast(selected, c.Background);
+            Assert.True(stands >= (theme.IsDark ? 2.6 : 1.45), $"{theme.Name}: the selection stands out at only {stands:F2}:1");
+            Assert.True(Contrast(c.Text, selected) >= 4.5, $"{theme.Name}: selected text is {Contrast(c.Text, selected):F1}:1");
+        }
+
+        // The default dark selection is TextEdit's, to the pixel.
+        Assert.Equal(Color.Parse("#3F638B"), Over(EditorColors.DefaultDark.Selection, EditorColors.DefaultDark.Background));
+    }
+
+    /// <summary>A translucent colour composited over an opaque one, rounded as a screen would.</summary>
+    private static Color Over(Color top, Color under)
+    {
+        double a = top.A / 255.0;
+        byte Mix(byte t, byte u) => (byte)Math.Round(u + (a * (t - u)));
+        return Color.FromRgb(Mix(top.R, under.R), Mix(top.G, under.G), Mix(top.B, under.B));
+    }
+
+    /// <summary>
     /// A theme file sets only the colours it names. The rest come from the default for its appearance,
     /// except that the caret and the selection follow its accent. Hand-written files get comments and
     /// trailing commas, and a misspelt colour is reported rather than silently dropped.
@@ -87,7 +116,7 @@ public sealed class ColorThemeTests : IDisposable
         Assert.Equal(Color.Parse("#202030"), dusk.Colors.Background);
         Assert.Equal(EditorColors.DefaultDark.Text, dusk.Colors.Text);
         Assert.Equal(Color.Parse("#FF8800"), dusk.Colors.Caret);
-        Assert.Equal(Color.FromArgb(0x40, 0xFF, 0x88, 0x00), dusk.Colors.Selection);
+        Assert.Equal(Color.FromArgb(0x80, 0xFF, 0x88, 0x00), dusk.Colors.Selection);
         Assert.Contains(library.Problems, p => p.Contains("dusk.json", StringComparison.Ordinal) && p.Contains("backgrund", StringComparison.Ordinal));
     }
 
