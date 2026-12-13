@@ -37,10 +37,13 @@ public sealed class FormDialog : ModalDialog<bool>
         // The buttons are pinned to the foot and the body takes what is left, rather than the two being
         // stacked and the taller one pushing the shorter one off the card. The way out of a dialog is the
         // one thing in it that must never be the part that doesn't fit.
-        var layout = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        layout.Children.Add(buttons);
+        // A grid rather than a docked panel because Tab follows the order children are added in, and a
+        // docked footer has to be added before the body it sits under: Tab then reached OK and Cancel
+        // before the first field.
+        var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        Grid.SetRow(buttons, 1);
         layout.Children.Add(body);
+        layout.Children.Add(buttons);
 
         DialogContent = layout;
     }

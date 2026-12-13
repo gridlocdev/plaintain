@@ -46,6 +46,9 @@ public sealed partial class MainWindow : Window
     private NativeMenuItem? _nativeRecentMenu;
     private readonly OverlayHost _overlay = new() { Background = new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)) };
 
+    // What had the keyboard when the overlay opened, to give it back when the overlay closes.
+    private IInputElement? _focusBeforeOverlay;
+
     // The catalog's shape (titles and chords) for building the menu and key bindings. Every tab's editor
     // has the same catalog; what runs is always the active tab's (RunCommand).
     private readonly IReadOnlyDictionary<string, AppCommand> _commands;
@@ -113,6 +116,8 @@ public sealed partial class MainWindow : Window
         root.Children.Add(_editorHost);
 
         Content = new Panel { Children = { root, _overlay } };
+        _overlay.Opened += (_, _) => _focusBeforeOverlay ??= FocusManager?.GetFocusedElement();
+        _overlay.Closed += (_, _) => RestoreFocusAfterOverlay();
         BindShortcuts();
         RefreshRecentMenu();
         SetupRecoverySnapshots();
@@ -140,9 +145,13 @@ public sealed partial class MainWindow : Window
     /// has focus, such as the find box, keeps it, and an open dialog is left alone.
     /// </summary>
     private void OnWindowActivated(object? sender, EventArgs e) =>
-        Dispatcher.UIThread.Post(SettleFocusAfterActivation, DispatcherPriority.Input);
+        Dispatcher.UIThread.Post(SettleFocus, DispatcherPriority.Input);
 
-    private void SettleFocusAfterActivation()
+    /// <summary>
+    /// Give the keyboard back to the editor when nothing visible has it: after the window becomes active,
+    /// and after a menu in the macOS menu bar closes. Leaves a focused control and an open dialog alone.
+    /// </summary>
+    private void SettleFocus()
     {
         if (!IsActive || _overlay.IsOpen)
         {
@@ -151,6 +160,26 @@ public sealed partial class MainWindow : Window
 
         var focused = FocusManager?.GetFocusedElement();
         if (focused is null || focused is Visual { IsEffectivelyVisible: false })
+        {
+            EditorView.FocusEditor();
+        }
+    }
+
+    /// <summary>
+    /// A closing dialog takes the focused control with it, which left nothing focused, so the next keys
+    /// went nowhere until the editor was clicked. Focus goes back to what had it before the dialog opened,
+    /// such as the find box, or to the editor when that is gone (a tab closed while the dialog was up).
+    /// </summary>
+    private void RestoreFocusAfterOverlay()
+    {
+        var before = _focusBeforeOverlay;
+        _focusBeforeOverlay = null;
+        if (before is InputElement { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } element
+            && ReferenceEquals(TopLevel.GetTopLevel(element), this))
+        {
+            element.Focus();
+        }
+        else
         {
             EditorView.FocusEditor();
         }
@@ -335,10 +364,13 @@ public sealed partial class MainWindow : Window
         help.Menu!.Items.Add(Action("About Plaintain", ShowAbout));
 
         var menu = new NativeMenu();
-        menu.Items.Add(file);
-        menu.Items.Add(edit);
-        menu.Items.Add(view);
-        menu.Items.Add(help);
+        foreach (var submenu in new[] { file, edit, view, help })
+        {
+            // A menu that closes without running anything must leave the editor ready to type into.
+            submenu.Menu!.Closed += (_, _) => Dispatcher.UIThread.Post(SettleFocus, DispatcherPriority.Input);
+            menu.Items.Add(submenu);
+        }
+
         NativeMenu.SetMenu(this, menu);
     }
 
