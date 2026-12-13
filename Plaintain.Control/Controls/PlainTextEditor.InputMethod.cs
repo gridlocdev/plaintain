@@ -49,6 +49,9 @@ public sealed partial class PlainTextEditor
         private int _start = -1;
         private int _length;
 
+        /// <summary>The selected text the composition replaced, put back if the composition is withdrawn.</summary>
+        private string _replaced = string.Empty;
+
         /// <summary>Set while this client is the one editing, so its own document changes don't re-enter it.</summary>
         private bool _applying;
 
@@ -66,6 +69,7 @@ public sealed partial class PlainTextEditor
                 // composition was written into, so it is no longer ours to replace.
                 _start = -1;
                 _length = 0;
+                _replaced = string.Empty;
                 RaiseSurroundingTextChanged();
                 RaiseSelectionChanged();
                 RaiseCursorRectangleChanged();
@@ -145,19 +149,50 @@ public sealed partial class PlainTextEditor
         {
             var text = preeditText ?? string.Empty;
             var buffer = _editor.Buffer;
-            var at = _start >= 0 ? _start : buffer.Selection.Start;
+
+            // An empty update with nothing being composed has nothing to withdraw. It used to collapse the
+            // selection to its start all the same, so the next key typed landed in front of the "selected"
+            // text instead of replacing it.
+            if (_start < 0 && text.Length == 0)
+            {
+                return;
+            }
+
+            int at = _start;
+            int length = _length;
+            if (_start < 0)
+            {
+                // A new composition replaces the selection, as typing does. It used to be written in front of
+                // the selection, which then stayed: typing over a selection through an input method (an
+                // accent, dictation, inline predictions) kept the old text after the new.
+                var selection = buffer.Selection;
+                at = selection.Start;
+                length = selection.Length;
+                _replaced = buffer.Document.GetText(at, length);
+            }
 
             _applying = true;
             try
             {
-                // Replace what the last update wrote (nothing, the first time) with what has been recognised
-                // so far. An empty update withdraws the composition entirely — which is also how a dictation
-                // that ends up committing nothing leaves the document exactly as it found it.
-                buffer.ReplaceRange(at, _length, text);
-                _start = text.Length > 0 ? at : -1;
-                _length = text.Length;
-                var caret = at + Math.Clamp(cursorPos ?? text.Length, 0, text.Length);
-                buffer.Selection = Plaintain.Text.Document.Selection.At(Math.Clamp(caret, 0, buffer.Document.Length));
+                if (text.Length == 0)
+                {
+                    // Withdrawn: the composition comes out and the text it replaced goes back, selected, so a
+                    // dictation that commits nothing leaves the document exactly as it found it.
+                    buffer.ReplaceRange(at, length, _replaced);
+                    buffer.Selection = new Plaintain.Text.Document.Selection(at, at + _replaced.Length);
+                    _start = -1;
+                    _length = 0;
+                    _replaced = string.Empty;
+                }
+                else
+                {
+                    // Replace what the last update wrote with what has been recognised so far.
+                    buffer.ReplaceRange(at, length, text);
+                    _start = at;
+                    _length = text.Length;
+                    var caret = at + Math.Clamp(cursorPos ?? text.Length, 0, text.Length);
+                    buffer.Selection = Plaintain.Text.Document.Selection.At(Math.Clamp(caret, 0, buffer.Document.Length));
+                }
             }
             finally
             {
@@ -182,6 +217,7 @@ public sealed partial class PlainTextEditor
             var length = _length;
             _start = -1;
             _length = 0;
+            _replaced = string.Empty; // the commit that follows replaces it for good
 
             _applying = true;
             try

@@ -140,4 +140,53 @@ public class InputMethodTests
         client.SetPreeditText("xyz");
         Assert.Equal("abc!xyz", editor.Buffer.Document.GetText());
     }
+
+    /// <summary>
+    /// A composition over a selection replaces it, as typing does: an accent, a dictated word or an inline
+    /// prediction typed over selected text used to land in front of it and leave the selection standing.
+    /// </summary>
+    [AvaloniaFact]
+    public void AComposedWordReplacesTheSelection()
+    {
+        var (editor, client, _) = Open("keep this, drop that");
+        editor.Buffer.Selection = new Selection(11, 20); // "drop that"
+
+        client.SetPreeditText("é", null);
+        Assert.Equal("keep this, é", editor.Text);
+        Commit(editor, "é");
+
+        Assert.Equal("keep this, é", editor.Text);
+        Assert.Equal(Selection.At(12), editor.Buffer.Selection);
+    }
+
+    /// <summary>A composition that is withdrawn puts back the selection it replaced, still selected.</summary>
+    [AvaloniaFact]
+    public void AWithdrawnCompositionOverASelectionPutsItBack()
+    {
+        var (editor, client, _) = Open("keep this, drop that");
+        editor.Buffer.Selection = new Selection(11, 20);
+
+        client.SetPreeditText("dic", null);
+        client.SetPreeditText(string.Empty, null);
+
+        Assert.Equal("keep this, drop that", editor.Text);
+        Assert.Equal(new Selection(11, 20), editor.Buffer.Selection);
+    }
+
+    /// <summary>
+    /// An empty update with nothing being composed leaves the selection alone. It used to collapse it to
+    /// its start, so the next letter went in front of the selected text rather than replacing it.
+    /// </summary>
+    [AvaloniaFact]
+    public void AnEmptyUpdateWithNothingComposedLeavesTheSelectionForTypingToReplace()
+    {
+        var (editor, client, _) = Open("keep this, drop that");
+        editor.Buffer.Selection = new Selection(11, 20);
+
+        client.SetPreeditText(null, null);
+        Assert.Equal(new Selection(11, 20), editor.Buffer.Selection);
+
+        Commit(editor, "x");
+        Assert.Equal("keep this, x", editor.Text);
+    }
 }
