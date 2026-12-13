@@ -20,6 +20,7 @@ public class App : Application
     {
         Styles.Add(new FluentTheme());
         Styles.Add(CaretBlink.TextBoxStyles()); // find bar and dialogs blink at the surface's rate
+        DropDownFocus.Install(); // a drop-down keeps its focus ring after its list closes
         Tokens.Current = new PlaintainTheme(Color.FromRgb(0x8B, 0x8B, 0x8B)); // grey: plaintext has no opinion
 
         // No variant is requested here: the window applies the saved appearance (Preferences ▸ Appearance ▸
